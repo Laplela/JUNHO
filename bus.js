@@ -3,9 +3,9 @@
 // WebSocket과 같은 모양(readyState, send, close, onopen/onmessage/onclose)이라 화면 코드는 그대로 쓴다.
 const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-const MAX_PEOPLE = 12, BEAT = 5000, GONE = 45000;
+const MAX_PEOPLE = 6, BEAT = 5000, GONE = 45000;
 
-class RoomBus {
+export class RoomBus {
   constructor(room) {
     this.readyState = 0;
     this.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
@@ -15,13 +15,13 @@ class RoomBus {
     this.start(room).catch(() => this.fail());
   }
   async start(room) {
-    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('malsori-madang/v1/' + room)));
+    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('malsori-madang/v2/' + room)));
     this.key = await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     this.topic = 'malsori/' + [...raw.slice(32, 48)].map(b => b.toString(16).padStart(2, '0')).join('');
     const will = await this.seal({ t: 'lost', from: this.id, n: -1 });
     if (this.readyState === 3) return;
     for (const url of BROKERS) {
-      const c = mqtt.connect(url, {
+      const c = window.mqtt.connect(url, {
         clientId: 'mm_' + this.id, clean: true, keepalive: 30, connectTimeout: 10000, reconnectPeriod: 3000,
         will: { topic: this.topic + '/all', payload: will, qos: 0, retain: false },
       });
@@ -44,7 +44,7 @@ class RoomBus {
     const iv = crypto.getRandomValues(new Uint8Array(12));
     const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, new TextEncoder().encode(JSON.stringify(msg))));
     const all = new Uint8Array(12 + body.length); all.set(iv); all.set(body, 12);
-    return mqtt.Buffer ? mqtt.Buffer.from(all) : all;
+    return window.mqtt.Buffer ? window.mqtt.Buffer.from(all) : all;
   }
   async open(data) {
     const u = new Uint8Array(data);
@@ -60,8 +60,10 @@ class RoomBus {
   }
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
-    const n = (v, max) => Math.round(Math.min(max, Math.max(0, Number(v) || 0)));
-    return { id, name: String(p.name || '').replace(/\s+/g, ' ').trim().slice(0, 12) || '손님', color: n(p.color, 5), x: n(p.x, 1600), y: n(p.y, 1200), muted: !!p.muted };
+    const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
+    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 2), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 5, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run };
+    if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
+    return o;
   }
   receive(m) {
     const id = m.from;
@@ -79,29 +81,29 @@ class RoomBus {
       this.people.set(id, { p, at: Date.now() });
       if (this.joined) {
         if (!known) this.emit({ t: 'enter', p });
-        else {
-          if (known.p.x !== p.x || known.p.y !== p.y) this.emit({ t: 'move', id, x: p.x, y: p.y });
-          if (known.p.muted !== p.muted) this.emit({ t: 'mute', id, muted: p.muted });
-        }
+        else this.emit({ t: 'state', p });
       }
       if (m.t === 'hi' && this.joined) this.post(id, { t: 'here', p: this.me });
     } else if (known) {
       known.at = Date.now();
-      if (m.t === 'signal' && this.joined) this.emit({ t: 'signal', from: id, data: m.data });
+      if (!this.joined) return;
+      if (m.t === 'signal') this.emit({ t: 'signal', from: id, data: m.data });
+      else if ((m.t === 'chat' || m.t === 'act') && this.calm(known)) this.emit({ t: m.t, from: id, text: String(m.text ?? '').slice(0, 200), k: String(m.k ?? '').slice(0, 12), dm: !!m.dm });
     }
   }
+  calm(k) { const now = Date.now(); k.log = (k.log || []).filter(t => now - t < 5000); k.log.push(now); return k.log.length <= 12; } // 도배 방지
   drop(id) { this.people.delete(id); if (this.joined) this.emit({ t: 'exit', id }); }
   send(text) {
     if (text === 'ping' || this.readyState !== 1) return;
     const m = JSON.parse(text);
     if (m.t === 'join') this.join(m);
     else if (!this.joined) return;
-    else if (m.t === 'move') { this.me.x = Math.round(m.x); this.me.y = Math.round(m.y); this.post('all', { t: 'at', p: this.me }); }
-    else if (m.t === 'mute') { this.me.muted = !!m.muted; this.post('all', { t: 'at', p: this.me }); }
+    else if (m.t === 'state') { this.me = this.clean({ ...this.me, ...m.p }, this.id); this.post('all', { t: 'at', p: this.me }); }
+    else if (m.t === 'chat' || m.t === 'act') this.post(m.to && this.people.has(m.to) ? m.to : 'all', { t: m.t, text: m.text, k: m.k, dm: !!m.to });
     else if (m.t === 'signal' && this.people.has(m.to)) this.post(m.to, { t: 'signal', data: m.data });
   }
   join(m) {
-    this.me = this.clean({ ...m, x: 650 + Math.random() * 300, y: 900 + Math.random() * 130 }, this.id);
+    this.me = this.clean({ ...m, u: .2 + Math.random() * .6, v: .3 + Math.random() * .5, seat: -1 }, this.id);
     this.post('all', { t: 'knock' });
     setTimeout(() => {
       if (this.readyState !== 1) return;
@@ -128,4 +130,3 @@ class RoomBus {
     this.onclose && this.onclose();
   }
 }
-addEventListener('pagehide', () => { if (window.roomBus && window.roomBus.readyState === 1) window.roomBus.close(); });

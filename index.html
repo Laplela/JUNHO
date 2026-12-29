@@ -2,454 +2,60 @@
 <html lang="ko">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>말소리 마당</title>
-<meta name="description" content="가까이 가면 목소리가 들리고 멀어지면 안 들리는 웹 음성 가상 룸. 설치 없이 링크로 바로 들어옵니다.">
+<meta name="description" content="카페, 한강, 교실, 캠핑장. 열 곳 중 원하는 배경에서 친구와 3D 인물로 만나 말과 글로 대화하는 웹 공간.">
 <link rel="canonical" href="https://laplela.github.io/JUNHO/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:title" content="말소리 마당">
-<meta property="og:description" content="가까이 가면 들리는 음성 가상 룸이에요. 눌러서 바로 들어오세요.">
+<meta property="og:description" content="원하는 배경에서 만나 이야기해요. 눌러서 바로 들어오세요.">
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
-<meta property="og:image" content="https://laplela.github.io/JUNHO/og.png">
+<meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link href="https://fonts.googleapis.com/css2?family=Jua&display=swap" rel="stylesheet">
-<style>
-:root{color-scheme:light;--ink:#2b1d2e;--paper:#fff6e6;--floor:#e58a5c;--hot:#d7263d;--ok:#1f7a5c}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%;margin:0;overflow:hidden;overscroll-behavior:none}
-body{background:var(--floor);color:var(--ink);font:16px/1.5 system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif}
-canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;-webkit-user-select:none;user-select:none}
-button,input{font:inherit;color:inherit}
-button{min-height:48px;border:0;border-radius:14px;padding:0 18px;font-weight:700;cursor:pointer;background:var(--paper)}
-button:focus-visible,input:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
-[hidden]{display:none!important}
-#join{position:fixed;inset:auto 0 0;margin:auto;width:min(440px,100%);background:var(--paper);border-radius:28px 28px 0 0;padding:26px 24px calc(24px + env(safe-area-inset-bottom))}
-@media(min-width:600px){#join{inset:0;height:max-content;border-radius:28px}}
-h1{font:400 40px/1.05 Jua,system-ui,sans-serif;margin:0 0 8px}
-#join p{margin:0 0 18px}
-label,legend{font-weight:700;padding:0}
-#name{display:block;width:100%;height:50px;margin:6px 0 16px;padding:0 14px;border:2px solid var(--ink);border-radius:14px;background:#fff}
-fieldset{border:0;margin:0 0 20px;padding:0}
-#colors{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
-#colors label{width:46px;height:46px;border-radius:50%;cursor:pointer;border:4px solid var(--paper)}
-#colors input{position:absolute;opacity:0}
-#colors label:has(:checked){box-shadow:0 0 0 3px var(--ink)}
-#colors label:has(:focus-visible){outline:3px solid var(--ink);outline-offset:4px}
-#go{width:100%;background:var(--ink);color:#fff;min-height:54px}
-#go:disabled{opacity:.6}
-#err{color:var(--hot);font-weight:700;margin:12px 0 0!important}
-#err:empty{display:none}
-#top{position:fixed;top:calc(12px + env(safe-area-inset-top));left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}
-#top>*{pointer-events:auto}
-#count{background:var(--ink);color:#fff;border-radius:14px;padding:11px 16px;font-weight:700}
-#bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));display:flex;flex-direction:column;align-items:center;gap:10px;pointer-events:none}
-#near{background:var(--ink);color:#fff;border-radius:14px;padding:9px 16px;max-width:100%;text-align:center}
-#bar div{display:flex;gap:8px;pointer-events:auto}
-#mic{background:var(--ok);color:#fff;min-width:132px}
-#mic.off{background:var(--hot)}
-</style>
+<link rel="stylesheet" href="style.css">
+<script type="importmap">{"imports":{"three":"./lib/three.module.min.js"}}</script>
 </head>
 <body>
-<canvas id="c" aria-label="가상 룸. 화살표 키나 화면 누르기로 이동합니다."></canvas>
+<canvas id="c" aria-label="3D 공간. 바닥을 누르거나 방향키로 걷고, 끌어서 둘러보고, 두 손가락이나 휠로 확대합니다."></canvas>
+<div id="tags" aria-hidden="true"></div>
+<div id="fade"></div>
+
+<header id="top" class="in" hidden>
+  <button id="mapBtn"><b id="mapName"></b><small>배경 바꾸기</small></button>
+  <span class="gap"></span>
+  <button id="who" aria-label="참가자"></button>
+  <button id="share">초대</button>
+  <button id="set" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>
+</header>
+
+<div id="stick" class="in" hidden aria-hidden="true"><i></i></div>
+
+<footer id="bar" class="in" hidden>
+  <p id="near" role="status"></p>
+  <div id="acts"></div>
+  <form id="say">
+    <button type="button" id="mic" aria-label="마이크"></button>
+    <button type="button" id="to" title="받는 사람"></button>
+    <input id="msg" maxlength="200" autocomplete="off" enterkeyhint="send" placeholder="메시지" aria-label="메시지">
+    <button id="send" aria-label="보내기"><svg viewBox="0 0 24 24"><path d="M5 12h13M12 5.5 18.5 12 12 18.5"/></svg></button>
+  </form>
+</footer>
+
+<section id="sheet" hidden><div class="card"><div class="head"><h2 id="sheetT"></h2><button id="sheetX" aria-label="닫기">닫기</button></div><div id="sheetB"></div></div></section>
 
 <form id="join">
   <h1>말소리 마당</h1>
-  <p>가까이 가면 들리고, 멀어지면 안 들려요.</p>
+  <p>원하는 배경에서 만나 이야기해요.</p>
   <label for="name">이름</label>
   <input id="name" maxlength="12" autocomplete="nickname" placeholder="12자까지" required>
-  <fieldset><legend>옷 색깔</legend><div id="colors"></div></fieldset>
+  <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
+  <fieldset><legend>내 배경 <small>나에게만 보이고 언제든 바꿀 수 있어요</small></legend><div id="maps0" class="row"></div></fieldset>
   <button id="go">마이크 켜고 들어가기</button>
+  <button id="goQuiet" type="submit" value="quiet">마이크 없이 들어가기</button>
   <p id="err" role="alert"></p>
 </form>
-
-<div id="top" hidden><span id="count"></span><button id="share">초대 링크</button></div>
-<div id="bar" hidden>
-  <span id="near" role="status"></span>
-  <div><button id="mic"></button><button id="leave">나가기</button></div>
-</div>
-
-<script src="mqtt.min.js"></script>
-<script src="bus.js"></script>
-<script>
-{
-const $ = id => document.getElementById(id);
-const COLORS = ['#d7263d', '#1b6ca8', '#f4c430', '#1f7a5c', '#7a3e9d', '#f7f3ec'];
-const COLOR_NAMES = ['빨강', '파랑', '노랑', '초록', '보라', '흰색'];
-const W = 1600, H = 1200, R = 26;
-const HEAR = 260;                  // 이 거리부터 들림
-const FULL = 80;                   // 이 거리 안에서는 최대 음량
-const CONNECT = 420, DROP = 540;   // 들리기 전에 미리 연결해 두는 거리 / 끊는 거리
-const SPEED = 270;
-
-// 부딪히는 것들: 원은 r, 사각형은 w,h
-const THINGS = [
-  { k: 'pond', x: 800, y: 560, r: 150 },
-  { k: 'table', x: 330, y: 330, r: 62 }, { k: 'table', x: 1270, y: 330, r: 62 },
-  { k: 'table', x: 330, y: 860, r: 62 }, { k: 'table', x: 1270, y: 860, r: 62 },
-  { k: 'tree', x: 90, y: 90, r: 58 }, { k: 'tree', x: 1510, y: 90, r: 58 },
-  { k: 'tree', x: 90, y: 1110, r: 58 }, { k: 'tree', x: 1510, y: 1110, r: 58 },
-  { k: 'bench', x: 700, y: 170, w: 200, h: 44 }, { k: 'bench', x: 90, y: 560, w: 44, h: 170 },
-  { k: 'bench', x: 1466, y: 560, w: 44, h: 170 },
-];
-
-const roomCode = () => {
-  let r = (new URLSearchParams(location.search).get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24);
-  if (!r) {
-    r = [...crypto.getRandomValues(new Uint8Array(12))].map(b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join('');
-    history.replaceState(null, '', '?room=' + r);
-  }
-  return r;
-};
-const room = roomCode();
-
-let ws, me, ac, mic, micLevel, iceServers = [], muted = false, inside = false, retry = 0;
-const people = new Map(), peers = new Map();
-const keys = new Set();
-let goal = null, holding = false, sent = { x: 0, y: 0 };
-
-/* ---------- 입장 ---------- */
-$('colors').innerHTML = COLORS.map((c, i) =>
-  `<label style="background:${c}"><input type="radio" name="color" value="${i}" aria-label="${COLOR_NAMES[i]}"></label>`).join('');
-let saved = {};
-try { saved = JSON.parse(localStorage.getItem('voice-room') || '{}') || {}; } catch {}
-$('name').value = saved.name || '';
-($('colors').querySelector(`[value="${saved.color}"]`) || $('colors').querySelector('input')).checked = true;
-
-$('join').onsubmit = async e => {
-  e.preventDefault();
-  $('err').textContent = ''; $('go').disabled = true;
-  const color = +$('join').elements.color.value, name = $('name').value.trim();
-  try { localStorage.setItem('voice-room', JSON.stringify({ name, color })); } catch {}
-  // iPhone은 누른 직후에만 소리를 켤 수 있어 먼저 만든다
-  ac = ac || new (window.AudioContext || window.webkitAudioContext)();
-  ac.resume();
-  try { if (navigator.audioSession) navigator.audioSession.type = 'play-and-record'; } catch {}
-  try {
-    const s = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
-    mic = s.getAudioTracks()[0];
-    micLevel = meter(ac.createMediaStreamSource(s));
-    mic.onended = () => { mic = null; micLevel = null; muted = true; syncMic(); };
-    muted = false;
-  } catch {
-    mic = null; muted = true; // 듣기만 가능
-  }
-  if (mic) mic.enabled = !muted;
-  inside = true;
-  connect(name, color);
-};
-
-function connect(name, color) {
-  ws = window.roomBus = new RoomBus(room);
-  const sock = ws;
-  let refused = false;
-  sock.onopen = () => sock.send(JSON.stringify({ t: 'join', room, name, color, muted }));
-  sock.onmessage = ev => {
-    if (ev.data === 'pong') return;
-    const m = JSON.parse(ev.data);
-    if (m.t === 'full') { refused = true; exit(`방이 가득 찼어요. 최대 ${m.max}명까지 들어올 수 있어요.`); }
-    else handle(m);
-  };
-  sock.onclose = () => {
-    if (!inside || refused || sock !== ws) return;
-    clearPeople();
-    $('near').textContent = '연결이 끊겼어요. 다시 연결하는 중…';
-    if (!me && ++retry > 2) return exit('서버에 연결하지 못했어요. 잠시 뒤에 다시 눌러 주세요.');
-    setTimeout(() => inside && sock === ws && connect(name, color), Math.min(8000, 1000 * 2 ** retry++));
-  };
-}
-
-function handle(m) {
-  if (m.t === 'welcome') {
-    const old = me;
-    retry = 0; clearPeople(); iceServers = m.iceServers; me = m.me;
-    if (old) { me.x = old.x; me.y = old.y; } // 재접속하면 있던 자리로
-    sent = { x: -1, y: -1 }; goal = null;
-    for (const p of m.people) add(p);
-    $('join').hidden = true; $('top').hidden = $('bar').hidden = false; $('go').disabled = false;
-    syncMic();
-  } else if (m.t === 'enter') add(m.p);
-  else if (m.t === 'exit') { closePeer(m.id); people.delete(m.id); }
-  else if (m.t === 'move') { const p = people.get(m.id); if (p) { p.x = m.x; p.y = m.y; } }
-  else if (m.t === 'mute') { const p = people.get(m.id); if (p) p.muted = m.muted; }
-  else if (m.t === 'signal') onSignal(m.from, m.data);
-  proximity();
-}
-const add = p => people.set(p.id, { ...p, sx: p.x, sy: p.y, talk: 0 });
-const tell = o => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(o)); };
-function clearPeople() { for (const id of [...peers.keys()]) closePeer(id); people.clear(); }
-
-function exit(msg = '') {
-  inside = false; clearPeople();
-  if (ws) ws.close();
-  if (mic) { mic.onended = null; mic.stop(); }
-  mic = null; micLevel = null; me = null; retry = 0;
-  keys.clear(); goal = null; holding = false;
-  $('join').hidden = false; $('top').hidden = $('bar').hidden = true;
-  $('go').disabled = false; $('err').textContent = msg;
-}
-
-/* ---------- 음성 ---------- */
-function meter(src) {
-  const a = ac.createAnalyser(); a.fftSize = 512; src.connect(a);
-  const buf = new Uint8Array(a.fftSize);
-  return () => {
-    a.getByteTimeDomainData(buf);
-    let s = 0; for (const v of buf) s += (v - 128) ** 2;
-    return Math.sqrt(s / buf.length) / 128;
-  };
-}
-
-function openPeer(id, sid) {
-  closePeer(id);
-  const pc = new RTCPeerConnection({ iceServers });
-  const p = { pc, sid, tx: null, live: null, ice: [], chain: Promise.resolve(), born: Date.now() };
-  peers.set(id, p);
-  pc.onicecandidate = e => { if (e.candidate) tell({ t: 'signal', to: id, data: { sid, ice: e.candidate } }); };
-  pc.ontrack = e => {
-    const stream = new MediaStream([e.track]);
-    // Chrome은 <audio>에도 물려야 Web Audio로 소리가 나온다
-    p.el = new Audio(); p.el.srcObject = stream; p.el.muted = true; p.el.play().catch(() => {});
-    p.src = ac.createMediaStreamSource(stream);
-    p.level = meter(p.src);
-    p.gain = ac.createGain(); p.gain.gain.value = 0;
-    p.src.connect(p.gain);
-    if (ac.createStereoPanner) { p.pan = ac.createStereoPanner(); p.gain.connect(p.pan).connect(ac.destination); }
-    else p.gain.connect(ac.destination);
-  };
-  return p;
-}
-function closePeer(id) {
-  const p = peers.get(id); if (!p) return;
-  peers.delete(id);
-  p.pc.close();
-  if (p.el) p.el.srcObject = null;
-  for (const n of [p.src, p.gain, p.pan]) if (n) n.disconnect();
-}
-const run = (id, p, job) => {
-  p.chain = p.chain.then(() => peers.get(id) === p && job()).catch(e => {
-    console.warn('연결 실패', e); if (peers.get(id) === p) closePeer(id);
-  });
-};
-
-// id가 작은 쪽이 연결을 건다
-function call(id) {
-  const p = openPeer(id, Math.random().toString(36).slice(2));
-  run(id, p, async () => {
-    p.tx = p.pc.addTransceiver('audio', { direction: 'sendrecv' }).sender;
-    await p.pc.setLocalDescription(await p.pc.createOffer());
-    tell({ t: 'signal', to: id, data: { sid: p.sid, sdp: p.pc.localDescription } });
-  });
-}
-function onSignal(id, d) {
-  if (!people.has(id) || !d) return;
-  let p = peers.get(id);
-  if (d.sdp && d.sdp.type === 'offer') {
-    if (id > me.id) return;
-    p = openPeer(id, d.sid);
-  }
-  if (!p || p.sid !== d.sid) return; // 지난 연결의 신호
-  if (d.bye) return closePeer(id);
-  run(id, p, async () => {
-    if (d.sdp) {
-      await p.pc.setRemoteDescription(d.sdp);
-      if (d.sdp.type === 'offer') {
-        const t = p.pc.getTransceivers()[0];
-        t.direction = 'sendrecv'; p.tx = t.sender;
-        await p.pc.setLocalDescription(await p.pc.createAnswer());
-        tell({ t: 'signal', to: id, data: { sid: p.sid, sdp: p.pc.localDescription } });
-      }
-      for (const c of p.ice.splice(0)) await p.pc.addIceCandidate(c);
-    } else if (d.ice) {
-      if (p.pc.remoteDescription) await p.pc.addIceCandidate(d.ice); else p.ice.push(d.ice);
-    }
-  });
-}
-
-const dist = p => Math.hypot(p.x - me.x, p.y - me.y);
-function proximity() {
-  if (!me) return;
-  const near = [];
-  for (const [id, o] of people) {
-    const d = dist(o);
-    let p = peers.get(id);
-    if (me.id < id) {
-      const bad = p && (p.pc.connectionState === 'failed' || (p.pc.connectionState !== 'connected' && Date.now() - p.born > 15000));
-      if (p && (d > DROP || bad)) {
-        tell({ t: 'signal', to: id, data: { sid: p.sid, bye: 1 } }); closePeer(id); p = null;
-        if (bad) o.wait = Date.now() + 4000;
-      }
-      if (!p && d < CONNECT && !(o.wait > Date.now())) { call(id); p = peers.get(id); }
-    }
-    const hear = d < HEAR;
-    if (hear) near.push({ name: o.name, ok: p && p.pc.connectionState === 'connected' });
-    o.hear = hear;
-    if (!p) continue;
-    // 들리는 거리 밖이면 음량만 줄이는 게 아니라 내 목소리 전송 자체를 멈춘다
-    const want = hear && mic ? mic : null;
-    if (p.tx && p.live !== want) { p.live = want; p.tx.replaceTrack(want).catch(() => { p.live = undefined; }); }
-    if (p.gain) {
-      const v = hear ? Math.min(1, (HEAR - d) / (HEAR - FULL)) ** 1.5 : 0;
-      p.gain.gain.setTargetAtTime(v, ac.currentTime, .06);
-      if (p.pan) p.pan.pan.setTargetAtTime(Math.max(-.7, Math.min(.7, (o.x - me.x) / HEAR)), ac.currentTime, .06);
-    }
-  }
-  $('count').textContent = `${people.size + 1}명 있음`;
-  if (ws && ws.readyState === 1) {
-    const on = near.filter(n => n.ok).map(n => n.name), wait = near.filter(n => !n.ok).map(n => n.name);
-    const text = on.length ? `${on.join(', ')} 님과 대화 중` : wait.length ? `${wait.join(', ')} 님과 연결하는 중…`
-      : people.size ? '근처에 아무도 없어요. 사람 쪽으로 가 보세요.' : '초대 링크를 보내 친구를 불러 보세요.';
-    if ($('near').textContent !== text) $('near').textContent = text;
-  }
-}
-setInterval(() => { if (ws && ws.readyState === 1) ws.send('ping'); }, 20000); // 접속 유지
-setInterval(proximity, 200); // 화면이 가려져도 돌게 따로 둔다
-
-function syncMic() {
-  if (mic) mic.enabled = !muted;
-  $('mic').textContent = !mic ? '듣기만 하는 중' : muted ? '마이크 꺼짐' : '마이크 켜짐';
-  $('mic').className = muted ? 'off' : '';
-  $('mic').setAttribute('aria-pressed', String(!muted));
-  tell({ t: 'mute', muted });
-}
-$('mic').onclick = () => {
-  if (!mic) { $('near').textContent = '브라우저 설정에서 마이크를 허용한 뒤 나갔다 다시 들어오세요.'; return; }
-  muted = !muted; syncMic();
-};
-$('leave').onclick = () => exit();
-$('share').onclick = async () => {
-  const url = `${location.origin}${location.pathname}?room=${room}`;
-  try {
-    if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: '말소리 마당', url });
-    await navigator.clipboard.writeText(url);
-    $('share').textContent = '복사했어요'; setTimeout(() => { $('share').textContent = '초대 링크'; }, 1600);
-  } catch (e) { if (e.name !== 'AbortError') $('near').textContent = url; }
-};
-document.addEventListener('visibilitychange', () => { if (!document.hidden && ac && inside) ac.resume(); });
-addEventListener('pointerdown', () => { if (ac && inside && ac.state !== 'running') ac.resume(); });
-
-/* ---------- 이동 ---------- */
-const cv = $('c'), g = cv.getContext('2d');
-let view = { x: 0, y: 0, s: 1 };
-const point = e => ({ x: e.clientX / view.s + view.x, y: e.clientY / view.s + view.y });
-cv.onpointerdown = e => { if (me) { holding = true; goal = point(e); cv.setPointerCapture(e.pointerId); } };
-cv.onpointermove = e => { if (holding) goal = point(e); };
-cv.onpointerup = cv.onpointercancel = () => { holding = false; };
-const DIR = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
-addEventListener('keydown', e => { if (me && DIR[e.code]) { keys.add(e.code); goal = null; e.preventDefault(); } });
-addEventListener('keyup', e => keys.delete(e.code));
-addEventListener('blur', () => keys.clear());
-
-function step(dt) {
-  let dx = 0, dy = 0;
-  for (const k of keys) { dx += DIR[k][0]; dy += DIR[k][1]; }
-  if (goal && !keys.size) {
-    dx = goal.x - me.x; dy = goal.y - me.y;
-    if (Math.hypot(dx, dy) < 6) { dx = dy = 0; if (!holding) goal = null; }
-  }
-  const l = Math.hypot(dx, dy); if (!l) return;
-  const go = goal && !keys.size ? Math.min(SPEED * dt, l) : SPEED * dt;
-  const px = me.x, py = me.y;
-  me.x += dx / l * go; me.y += dy / l * go;
-  for (const t of THINGS) {
-    const cx = t.r ? t.x : Math.max(t.x, Math.min(me.x, t.x + t.w)), cy = t.r ? t.y : Math.max(t.y, Math.min(me.y, t.y + t.h));
-    const m = (t.r || 0) + R, ex = me.x - cx, ey = me.y - cy, d = Math.hypot(ex, ey);
-    if (d >= m) continue;
-    if (d) {
-      const nx = ex / d, ny = ey / d;
-      me.x = cx + nx * m; me.y = cy + ny * m;
-      // 정면으로 부딪히면 옆으로 돌아간다
-      const side = (dx * -ny + dy * nx) >= 0 ? 1 : -1;
-      if (Math.hypot(me.x - px, me.y - py) < go * .6) { me.x += -ny * side * go * .8; me.y += nx * side * go * .8; }
-    } else { me.x = px; me.y = py; }
-  }
-  me.x = Math.max(R, Math.min(W - R, me.x)); me.y = Math.max(R, Math.min(H - R, me.y));
-}
-setInterval(() => {
-  if (!me || !ws || ws.readyState !== 1 || Math.hypot(me.x - sent.x, me.y - sent.y) < 1) return;
-  sent = { x: me.x, y: me.y }; tell({ t: 'move', ...sent });
-}, 200);
-
-/* ---------- 그리기 ---------- */
-const circle = (x, y, r, fill) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fillStyle = fill; g.fill(); };
-const box = (x, y, w, h, r, fill) => { g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fillStyle = fill; g.fill(); };
-function thing(t, now) {
-  const { x, y, r } = t;
-  if (t.k === 'pond') {
-    circle(x, y, r + 14, '#f6d9b0'); circle(x, y, r, '#2f9fb3'); circle(x - 10, y - 12, r * .72, '#4fb9c6');
-    for (let i = 0; i < 3; i++) { const a = now / 2600 + i * 2.1; box(x + Math.cos(a) * 78 - 12, y + Math.sin(a) * 78 - 6, 24, 12, 6, i ? '#fff6e6' : '#d7263d'); }
-    circle(x + 70, y + 82, 24, '#5f9e4a'); circle(x + 98, y + 48, 16, '#5f9e4a'); circle(x + 72, y + 80, 8, '#ffb3c7');
-  } else if (t.k === 'table') {
-    for (let i = 0; i < 4; i++) circle(x + Math.cos(i * 1.571 + .785) * 84, y + Math.sin(i * 1.571 + .785) * 84, 21, '#fff6e6');
-    circle(x + 5, y + 8, r, '#0002'); circle(x, y, r, '#8a4530'); circle(x, y, r - 8, '#a65a3c');
-    circle(x - 14, y - 8, 11, '#fff6e6'); circle(x + 18, y + 12, 11, '#fff6e6'); circle(x - 14, y - 8, 7, '#5a2c1c'); circle(x + 18, y + 12, 7, '#5a2c1c');
-  } else if (t.k === 'tree') {
-    circle(x + 8, y + 12, 82, '#0002');
-    for (let i = 0; i < 6; i++) circle(x + Math.cos(i * 1.05) * 40, y + Math.sin(i * 1.05) * 40, 44, i % 2 ? '#3f7d43' : '#4c9150');
-    circle(x - 8, y - 10, 40, '#63a85c');
-  } else {
-    box(x + 4, y + 7, t.w, t.h, 10, '#0002'); box(x, y, t.w, t.h, 10, '#8a4530');
-    t.w > t.h ? box(x + 6, y + 18, t.w - 12, 8, 4, '#c97a55') : box(x + 18, y + 6, 8, t.h - 12, 4, '#c97a55');
-  }
-}
-function person(p, x, y, level, mine) {
-  p.talk = (p.talk || 0) * .8 + (level > .02 ? .2 : 0);
-  if (p.talk > .15) { g.beginPath(); g.arc(x, y, R + 9 + Math.min(12, level * 60), 0, 7); g.strokeStyle = '#fff'; g.lineWidth = 6; g.stroke(); }
-  circle(x + 3, y + 7, R, '#0003');
-  circle(x, y, R, '#2b1d2e'); circle(x, y, R - 3, COLORS[p.color] || COLORS[0]);
-  circle(x, y - 5, 15, '#ffdcb8');
-  g.beginPath(); g.arc(x, y - 8, 15.5, Math.PI, 0); g.fillStyle = '#2b1d2e'; g.fill();
-  circle(x - 5, y - 3, 2.2, '#2b1d2e'); circle(x + 5, y - 3, 2.2, '#2b1d2e');
-  g.beginPath(); g.arc(x, y + 2, p.talk > .15 ? 3.5 : 2.5, 0, p.talk > .15 ? 7 : Math.PI); g.fill();
-  const text = p.name + (mine ? ' (나)' : '');
-  g.font = '700 17px system-ui,"Apple SD Gothic Neo","Noto Sans KR",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  const w = g.measureText(text).width + 18;
-  box(x - w / 2, y + R + 9, w, 26, 9, '#2b1d2e'); g.fillStyle = '#fff'; g.fillText(text, x, y + R + 23);
-  if (p.muted) {
-    circle(x + 20, y - 22, 12, '#d7263d'); box(x + 17, y - 29, 6, 10, 3, '#fff');
-    g.beginPath(); g.moveTo(x + 13, y - 29); g.lineTo(x + 27, y - 15); g.strokeStyle = '#fff'; g.lineWidth = 2.5; g.stroke();
-  }
-}
-let last = performance.now();
-function frame(now) {
-  const dt = Math.min(.05, (now - last) / 1000); last = now;
-  const dpr = Math.min(2, devicePixelRatio || 1), vw = innerWidth, vh = innerHeight;
-  if (cv.width !== Math.round(vw * dpr) || cv.height !== Math.round(vh * dpr)) { cv.width = Math.round(vw * dpr); cv.height = Math.round(vh * dpr); }
-  if (me) { step(dt); if (holding && goal) { /* 카메라가 움직여도 손가락 위치를 따라간다 */ goal.x += view.dx || 0; goal.y += view.dy || 0; } }
-  const s = Math.max(.6, Math.min(1.25, Math.min(vw, vh) / 620)), f = me || { x: 800, y: 620 };
-  const fit = (c, v, size) => v >= size ? (size - v) / 2 : Math.max(-40, Math.min(size - v + 40, c - v / 2));
-  const nx = fit(f.x, vw / s, W), ny = fit(f.y, vh / s, H);
-  view = { s, x: nx, y: ny, dx: me ? nx - view.x : 0, dy: me ? ny - view.y : 0 };
-
-  g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#5c8f4f'; g.fillRect(0, 0, vw, vh);
-  g.setTransform(dpr * s, 0, 0, dpr * s, -nx * dpr * s, -ny * dpr * s);
-  box(-18, -18, W + 36, H + 36, 40, '#fff6e6'); box(0, 0, W, H, 26, '#e58a5c');
-  g.fillStyle = '#da7b4e';
-  for (let y = 0; y < H; y += 80) for (let x = (y / 80 % 2) * 80; x < W; x += 160) g.fillRect(x + 3, y + 3, 74, 74);
-
-  if (me) {
-    circle(me.x, me.y, HEAR, 'rgba(255,246,230,.3)');
-    g.beginPath(); g.arc(me.x, me.y, HEAR, 0, 7); g.setLineDash([14, 12]); g.strokeStyle = '#fff6e6'; g.lineWidth = 4; g.stroke(); g.setLineDash([]);
-  }
-  for (const t of THINGS) if (t.k !== 'tree') thing(t, now);
-  const all = [...people.values()];
-  for (const p of all) { const k = Math.min(1, dt * 7); p.sx += (p.x - p.sx) * k; p.sy += (p.y - p.sy) * k; }
-  if (me) { me.sx = me.x; me.sy = me.y; me.muted = muted; all.push(me); }
-  all.sort((a, b) => a.sy - b.sy);
-  for (const p of all) {
-    const c = peers.get(p.id);
-    const lv = p === me ? (micLevel && !muted ? micLevel() : 0) : p.hear && c && c.level ? c.level() : 0;
-    person(p, p.sx, p.sy, lv, p === me);
-  }
-  for (const t of THINGS) if (t.k === 'tree') thing(t, now);
-  requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-window.voiceRoom = { people, peers, get me() { return me; } }; // 점검용
-}
-</script>
+<script src="lib/mqtt.min.js"></script>
+<script type="module" src="main.js"></script>
 </body>
 </html>
