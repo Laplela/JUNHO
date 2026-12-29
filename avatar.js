@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { GLTFLoader } from './lib/GLTFLoader.js';
+import { clone } from './lib/SkeletonUtils.js';
 import { MeshoptDecoder } from './lib/meshopt_decoder.module.js';
 
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -48,13 +49,14 @@ export class Avatar {
     this.ready = this.init();
   }
   async init() {
-    const [body, anim] = await Promise.all([loader.loadAsync(`char/${this.kind}.glb`), load(`char/${this.kind[0]}_anim.glb`)]);
-    if (this.gone) return freeScene(body.scene);
-    this.model = body.scene; this.root.add(this.model); this.mesh = [];
+    const [body, anim] = await Promise.all([load(`char/${this.kind}.glb`), load(`char/${this.kind[0]}_anim.glb`)]);
+    if (this.gone) return;
+    this.model = clone(body.scene); // 같은 인물은 모양과 질감을 함께 쓴다
+    this.root.add(this.model); this.mesh = [];
     this.model.traverse(o => {
       if (!o.isMesh) return;
       o.frustumCulled = false; o.castShadow = true;
-      if (o.material.name === 'opacity') { o.material.alphaTest = .35; o.material.transparent = false; o.material.side = T.DoubleSide; }
+      if (o.material.name === 'opacity') { o.material.alphaTest = .45; o.material.alphaToCoverage = true; o.material.transparent = false; o.material.side = T.DoubleSide; }
       if (o.morphTargetDictionary) this.mesh.push(o);
     });
     this.bones = {}; this.model.traverse(o => { if (o.isBone || /^Bip01/.test(o.name)) this.bones[o.name] = o; });
@@ -82,12 +84,14 @@ export class Avatar {
     this.t += dt;
     const em = s.emote && EMOTES[s.emote];
     let lo = 'idle', up, sp = 1;
-    if (s.speed > .15) { lo = s.speed > 2.1 ? 'run' : 'walk'; sp = lo === 'run' ? s.speed / 3 : s.speed / 1.25; sp = Math.min(1.8, Math.max(.6, sp)); }
+    // 문턱을 다르게 둬서 걷기와 서기가 번갈아 튀지 않게 한다
+    this.going = s.speed > (this.going ? .1 : .3); this.fast = s.speed > (this.fast ? 1.9 : 2.4);
+    if (this.going) { lo = this.fast ? 'run' : 'walk'; sp = lo === 'run' ? s.speed / 3 : s.speed / 1.25; sp = Math.min(1.8, Math.max(.6, sp)); }
     else if (s.seated) lo = 'sit';
     up = lo;
-    if (em && !(s.speed > .15)) { up = em[0]; if (!s.seated) lo = em[0]; if (s.seated && s.emote === 'think') up = 'sitthink'; }
-    else if (s.sip && !(s.speed > .15)) { up = 'drink'; if (!s.seated) lo = 'drink'; }
-    else if (s.chatting && !(s.speed > .15)) { up = s.style || 'talk1'; if (!s.seated) lo = up; }
+    if (em && !this.going) { up = em[0]; if (!s.seated) lo = em[0]; if (s.seated && s.emote === 'think') up = 'sitthink'; }
+    else if (s.sip && !this.going) { up = 'drink'; if (!s.seated) lo = 'drink'; }
+    else if (s.chatting && !this.going) { up = s.style || 'talk1'; if (!s.seated) lo = up; }
     else if (lo === 'idle' && this.t % 23 < 4.4) lo = up = 'look';
     this.play('lo', lo, sp); this.play('up', up, sp);
     this.mix.update(dt);
@@ -103,8 +107,8 @@ export class Avatar {
     this.lookY = ease(this.lookY, ty, 5, dt); this.lookP = ease(this.lookP, tp, 5, dt);
     if (!em || s.seated) this.bend(b.Bip01_Neck, this.lookY * .35, this.lookP * .3), this.bend(b.Bip01_Head, this.lookY * .4, this.lookP * .45);
 
-    if (s.hang && !(s.speed > .15)) { this.aim(b.Bip01_R_UpperArm, b.Bip01_R_Forearm, v2.set(-.25, .9, .35)); this.aim(b.Bip01_R_Forearm, b.Bip01_R_Hand, v2.set(.05, 1, .1)); }
-    if (s.roast && !s.hang && !em && !(s.speed > .15)) { this.aim(b.Bip01_R_UpperArm, b.Bip01_R_Forearm, v2.set(-.25, -.8, .5)); this.aim(b.Bip01_R_Forearm, b.Bip01_R_Hand, v2.set(.15, .1, 1)); }
+    if (s.hang && !this.going) { this.aim(b.Bip01_R_UpperArm, b.Bip01_R_Forearm, v2.set(-.25, .9, .35)); this.aim(b.Bip01_R_Forearm, b.Bip01_R_Hand, v2.set(.05, 1, .1)); }
+    if (s.roast && !s.hang && !em && !this.going) { this.aim(b.Bip01_R_UpperArm, b.Bip01_R_Forearm, v2.set(-.25, -.8, .5)); this.aim(b.Bip01_R_Forearm, b.Bip01_R_Hand, v2.set(.15, .1, 1)); }
     // 표정
     const f = {}; if (em) Object.assign(f, em[1]);
     if (s.mood && EMOTES[s.mood]) for (const k in EMOTES[s.mood][1]) f[k] = Math.max(f[k] || 0, EMOTES[s.mood][1][k] * .7);
@@ -139,6 +143,5 @@ export class Avatar {
     if (this.prop) { this.prop.removeFromParent(); this.prop = null; }
     const h = this.bones?.Bip01_R_Hand; if (obj && h) { this.prop = obj; h.add(obj); }
   }
-  dispose() { this.gone = true; this.root.removeFromParent(); this.mix?.stopAllAction(); if (this.model) freeScene(this.model); }
+  dispose() { this.gone = true; this.root.removeFromParent(); this.mix?.stopAllAction(); if (this.mix) this.mix.uncacheRoot(this.model); this.model?.traverse(o => { if (o.isSkinnedMesh) o.skeleton.dispose(); }); }
 }
-function freeScene(s) { s.traverse(o => { if (o.isMesh) { o.geometry.dispose(); for (const k of ['map', 'normalMap']) o.material[k]?.dispose(); o.material.dispose(); } }); }

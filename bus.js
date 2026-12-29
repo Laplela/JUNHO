@@ -3,7 +3,7 @@
 // WebSocket과 같은 모양(readyState, send, close, onopen/onmessage/onclose)이라 화면 코드는 그대로 쓴다.
 const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
-const MAX_PEOPLE = 6, BEAT = 5000, GONE = 45000;
+const MAX_PEOPLE = 12, BEAT = 5000, GONE = 45000;
 
 export class RoomBus {
   constructor(room) {
@@ -61,7 +61,7 @@ export class RoomBus {
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
     const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
-    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 2), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 5, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run };
+    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 2), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 5, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, ts: n(p.ts, 0, 1e12) };
     if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
     return o;
   }
