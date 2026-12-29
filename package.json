@@ -1,0 +1,10 @@
+{
+  "name": "voice-room",
+  "version": "1.0.0",
+  "private": true,
+  "description": "가까이 가면 목소리가 들리는 가상 룸",
+  "main": "server.js",
+  "scripts": { "start": "node server.js" },
+  "engines": { "node": ">=18" },
+  "dependencies": { "ws": "^8.18.0" }
+}

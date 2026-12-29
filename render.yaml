@@ -1,0 +1,9 @@
+services:
+  - type: web
+    name: malsori-madang
+    branch: malsori-madang
+    runtime: node
+    plan: free
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /health
