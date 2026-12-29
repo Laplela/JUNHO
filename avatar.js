@@ -85,8 +85,8 @@ export class Avatar {
     const em = s.emote && EMOTES[s.emote];
     let lo = 'idle', up, sp = 1;
     // 문턱을 다르게 둬서 걷기와 서기가 번갈아 튀지 않게 한다
-    this.going = s.speed > (this.going ? .1 : .3); this.fast = s.speed > (this.fast ? 1.9 : 2.4);
-    if (this.going) { lo = this.fast ? 'run' : 'walk'; sp = lo === 'run' ? s.speed / 3 : s.speed / 1.25; sp = Math.min(1.8, Math.max(.6, sp)); }
+    this.going = s.speed > (this.going ? .1 : .3); this.fast = s.speed > (this.fast ? 1.6 : 2.0);
+    if (this.going) { lo = this.fast ? 'run' : 'walk'; sp = lo === 'run' ? s.speed / 2.8 : s.speed / 1.25; sp = Math.min(1.8, Math.max(.55, sp)); }
     else if (s.seated) lo = 'sit';
     up = lo;
     if (em && !this.going) { up = em[0]; if (!s.seated) lo = em[0]; if (s.seated && s.emote === 'think') up = 'sitthink'; }

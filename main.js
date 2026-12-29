@@ -10,7 +10,7 @@ const $ = id => document.getElementById(id), el = (t, c, x) => { const e = docum
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('madang') || '{}')[k]; } catch { return undefined; } }, set: (k, v) => { try { const o = JSON.parse(localStorage.getItem('madang') || '{}'); o[k] = v; localStorage.setItem('madang', JSON.stringify(o)); } catch {} } };
 
 /* ---------- 상태 ---------- */
-const ROOM_W = 8, ROOM_D = 7, WALK = 1.35, RUN = 3.3;            // 공용 공간 크기(m)와 속도
+const ROOM_W = 11, ROOM_D = 9, WALK = 1.0, RUN = 2.1;            // 공용 공간 크기(m)와 속도
 const SEAT_UV = [[.3, .3], [.43, .22], [.57, .22], [.7, .3], [.28, .6], [.72, .6]]; // 앉은 자리끼리의 거리 계산용
 const world = (() => { try { return new World($('c')); } catch (e) { $('go').disabled = $('goQuiet').disabled = true; $('err').textContent = '이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 사파리에서 다시 열어 주세요.'; throw e; } })(), sound = new Sound();
 const people = new Map(), blocked = new Set(), log = [];
@@ -245,10 +245,12 @@ const st = $('stick'), jmove = e => { if (e.pointerId !== joy.id) return; const 
 st.addEventListener('pointerdown', e => { joy.id = e.pointerId; st.setPointerCapture(e.pointerId); goal = null; jmove(e); }); st.addEventListener('pointermove', jmove);
 for (const n of ['pointerup', 'pointercancel']) st.addEventListener(n, e => { if (e.pointerId === joy.id) { joy.id = null; joy.x = joy.y = 0; st.firstElementChild.style.transform = ''; } });
 
+// 좁은 맵에서는 조금 천천히 걷는다. 넓은 맵을 보는 사람에게 너무 빨라 보이지 않게
+function pace() { const [l, r] = world.edge(world.uv(me.u, me.v).z); return (running ? RUN : WALK) * Math.min(1.15, Math.max(.72, ((r - l) / 8) ** .5)); }
 function walk(dt) { // 내 이동. 내 배경의 실제 크기로 걷고, 공용 좌표로 바꿔 모두에게 보낸다
   let dx = joy.x, dz = joy.y; for (const k of keys) { dx += DIR[k][0]; dz += DIR[k][1]; } const l = Math.hypot(dx, dz), p = world.uv(me.u, me.v); let v = 0, tx, tz;
-  if (l > .15) { goal = null; v = keys.size ? (running ? RUN : WALK) : l > .92 ? RUN * .85 : WALK; tx = p.x + dx / l * v * dt; tz = p.z + dz / l * v * dt; free = false; }
-  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < .06 || goal.t > 12) goal = null; else { goal.t = (goal.t || 0) + dt; v = running ? RUN : WALK; const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
+  if (l > .15) { goal = null; v = pace() * Math.min(1, keys.size ? 1 : Math.max(.45, l)); tx = p.x + dx / l * v * dt; tz = p.z + dz / l * v * dt; free = false; }
+  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < .06 || goal.t > 25) goal = null; else { goal.t = (goal.t || 0) + dt; v = pace(); const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
   if (!v) return; if (me.seat >= 0) { me.seat = -1; drawActs(); }
   v1.set(tx, 0, tz); // 사람과 모닥불은 비껴서 돌아간다
   for (const o of people.values()) { if (o.sit > .5 || !o.flo) continue; const ax = v1.x - o.flo.x, az = v1.z - o.flo.z, d = Math.hypot(ax, az), R = .5; if (d < R && d > .001) { const push = (R - d) * Math.min(1, dt * 14), side = v * .55 * dt; v1.x += ax / d * push - az / d * side; v1.z += az / d * push + ax / d * side; } }
@@ -270,7 +272,7 @@ function place(o, dt, now) {
   const a = o.body; if (!a.ok) return; const r = a.root, first = !o.placed;
   if (o === me) { o.ru = o.u; o.rv = o.v; } else if (first) { o.ru = o.u; o.rv = o.v; } else { // 받은 위치 사이를 조금 늦게(0.35초) 이어 그려 끊김이 없게 한다
     const q = o.path, at = performance.now() - 350; let i = q.length - 1; while (i > 0 && q[i][0] > at) i--; const a0 = q[i], b0 = q[i + 1]; let u = a0[1], w = a0[2];
-    if (b0) { const span = Math.min(b0[0] - a0[0], 260), k = Math.min(1, Math.max(0, (at - (b0[0] - span)) / Math.max(1, span))); u += (b0[1] - u) * k; w += (b0[2] - w) * k; } const k = 1 - Math.exp(-14 * dt); o.ru += (u - o.ru) * k; o.rv += (w - o.rv) * k; }
+    if (b0) { const span = Math.min(b0[0] - a0[0], 260), k = Math.min(1, Math.max(0, (at - (b0[0] - span)) / Math.max(1, span))); u += (b0[1] - u) * k; w += (b0[2] - w) * k; } let k = 1 - Math.exp(-14 * dt); const gap = world.uv(u, w, v1).distanceTo(world.uv(o.ru, o.rv, v2)); if (gap > .01 && gap < 6) k = Math.min(k, (1 + .35 * gap) * dt / gap); /* 내 맵이 더 넓어도 사람 걸음 속도로 따라온다 */ o.ru += (u - o.ru) * k; o.rv += (w - o.rv) * k; }
   const sitting = o.seat >= 0, seat = sitting ? world.seat(o.seat) : null; o.sit = first ? +sitting : Math.min(1, Math.max(0, o.sit + (sitting ? dt : -dt) * 2.2));
   world.avoid(world.uv(o.ru, o.rv, v1)).add(o.off); if (!o.flo) o.flo = v1.clone();
   const mv = first ? 0 : Math.hypot(v1.x - o.flo.x, v1.z - o.flo.z) / Math.max(dt, .001); o.speed += ((sitting ? 0 : Math.min(mv, 5)) - o.speed) * (1 - Math.exp(-8 * dt));
