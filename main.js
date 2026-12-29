@@ -256,7 +256,7 @@ function walk(dt) { // 내 이동. 내 배경의 실제 크기로 걷고, 공용
   for (const o of people.values()) { if (o.sit > .5 || !o.flo) continue; const ax = v1.x - o.flo.x, az = v1.z - o.flo.z, d = Math.hypot(ax, az), R = .5; if (d < R && d > .001) { const push = (R - d) * Math.min(1, dt * 14), side = v * .55 * dt; v1.x += ax / d * push - az / d * side; v1.z += az / d * push + ax / d * side; } }
   for (const b of world.blocks) { const ax = v1.x - b.x, az = v1.z - b.z, d = Math.hypot(ax, az), R = b.r + .32; if (d < R && d > .001) { const s = Math.sign((dx || (goal && world.uv(...goal, v2).x - b.x) || ax || 1) * -az) * v * .8 * dt; v1.x += -az / d * s; v1.z += ax / d * s; } }
   let [u, w] = world.toUV(...(q => [q.x, q.z])(world.keep(v1)));
-  const fx = p.x, fz = p.z; me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); const n = world.uv(me.u, me.v, v2); me.walking = Math.hypot(n.x - fx, n.z - fz) > v * dt * .3; // 벽에 막혔으면 걷는 것이 아니다 me.hang = false; me.gazeUntil = 0; push();
+  const fx = p.x, fz = p.z; me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); const n = world.uv(me.u, me.v, v2); me.walking = Math.hypot(n.x - fx, n.z - fz) > v * dt * .3; /* 벽에 막혔으면 걷는 것이 아니다 */ me.hang = false; me.gazeUntil = 0; push();
 }
 
 /* ---------- 매 프레임 ---------- */
