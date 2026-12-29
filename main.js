@@ -121,7 +121,7 @@ async function goMap(id) {
     if (id === 'class') { screens.board = world.screen([[850, 200], [1356, 192], [1356, 355], [850, 352]], 1024, 340); drawBoard(); }
     if (id === 'home') screens.tv = world.screen([[1346, 217], [1537, 200], [1537, 424], [1346, 384]], 512, 320);
     if (id === 'subway') screens.led = world.screen([[985, 233], [1130, 233], [1130, 254], [985, 254]], 512, 74);
-    all().forEach(o => { o.placed = false; o.off.set(0, 0, 0); o.flo = null; }); goal = null; free = false; $('mapName').textContent = world.map.name; sound.play(id); drawActs(); setParts(id);
+    all().forEach(o => { o.placed = false; o.off.set(0, 0, 0); o.flo = null; }); goal = null; free = false; focus = performance.now() / 1000 + 2; $('mapName').textContent = world.map.name; sound.play(id); drawActs(); setParts(id);
   } catch { toast('배경을 불러오지 못했어요. 다시 골라 주세요.'); } finally { if (id === mapId) { loadingMap = false; $('fade').classList.remove('on'); } }
 }
 function chalk(p) { if (p.board && p.board[1] > board[1]) { board = p.board; drawBoard(); } }
@@ -161,7 +161,7 @@ function sitToggle() {
   if (!me) return; if (me.seat >= 0) { me.seat = -1; push(); return drawActs(); }
   const used = new Set([...people.values()].map(o => o.seat)), p = me.body.root.position; let best = -1, bd = 1e9;
   for (let i = 0; i < 6; i++) if (!used.has(i)) { const s = world.seat(i).pos, d = Math.hypot(s.x - p.x, s.z - p.z); if (d < bd) { bd = d; best = i; } }
-  if (best < 0) return toast('빈자리가 없어요.'); me.seat = best; goal = null; me.hang = false; push(); drawActs();
+  if (best < 0) return toast('빈자리가 없어요.'); me.seat = best; goal = null; free = false; focus = performance.now() / 1000 + 2; me.hang = false; push(); drawActs();
 }
 function drawActs() {
   const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (t, f, on) => { const x = el('button', on ? 'on' : '', t); x.type = 'button'; x.onclick = f; b.append(x); };
@@ -250,12 +250,13 @@ function pace() { const [l, r] = world.edge(world.uv(me.u, me.v).z); return (run
 function walk(dt) { // 내 이동. 내 배경의 실제 크기로 걷고, 공용 좌표로 바꿔 모두에게 보낸다
   let dx = joy.x, dz = joy.y; for (const k of keys) { dx += DIR[k][0]; dz += DIR[k][1]; } const l = Math.hypot(dx, dz), p = world.uv(me.u, me.v); let v = 0, tx, tz;
   if (l > .15) { goal = null; v = pace() * Math.min(1, keys.size ? 1 : Math.max(.45, l)); tx = p.x + dx / l * v * dt; tz = p.z + dz / l * v * dt; free = false; }
-  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < .06 || goal.t > 25) goal = null; else { goal.t = (goal.t || 0) + dt; v = pace(); const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
-  if (!v) return; if (me.seat >= 0) { me.seat = -1; drawActs(); }
+  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < (goal.best ?? 1e9) - .02) { goal.best = d; goal.stuck = 0; } else goal.stuck = (goal.stuck || 0) + dt; if (d < .06 || goal.t > 25 || goal.stuck > .7) goal = null; else { goal.t = (goal.t || 0) + dt; v = pace(); const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
+  me.walking = !!v; if (!v) return; if (me.seat >= 0) { me.seat = -1; drawActs(); }
   v1.set(tx, 0, tz); // 사람과 모닥불은 비껴서 돌아간다
   for (const o of people.values()) { if (o.sit > .5 || !o.flo) continue; const ax = v1.x - o.flo.x, az = v1.z - o.flo.z, d = Math.hypot(ax, az), R = .5; if (d < R && d > .001) { const push = (R - d) * Math.min(1, dt * 14), side = v * .55 * dt; v1.x += ax / d * push - az / d * side; v1.z += az / d * push + ax / d * side; } }
+  for (const b of world.blocks) { const ax = v1.x - b.x, az = v1.z - b.z, d = Math.hypot(ax, az), R = b.r + .32; if (d < R && d > .001) { const s = Math.sign((dx || (goal && world.uv(...goal, v2).x - b.x) || ax || 1) * -az) * v * .8 * dt; v1.x += -az / d * s; v1.z += ax / d * s; } }
   let [u, w] = world.toUV(...(q => [q.x, q.z])(world.keep(v1)));
-  me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); me.hang = false; me.gazeUntil = 0; push();
+  const fx = p.x, fz = p.z; me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); const n = world.uv(me.u, me.v, v2); me.walking = Math.hypot(n.x - fx, n.z - fz) > v * dt * .3; // 벽에 막혔으면 걷는 것이 아니다 me.hang = false; me.gazeUntil = 0; push();
 }
 
 /* ---------- 매 프레임 ---------- */
@@ -263,9 +264,9 @@ const v1 = new T.Vector3(), v2 = new T.Vector3(), v3 = new T.Vector3();
 // 맵마다 넓이가 달라, 내 화면에서 서로 겹치는 사람은 살짝 벌려 세운다
 function spread(dt) {
   const L = all().filter(o => o.sit < .5 && o.flo); const k = 1 - Math.exp(-4 * dt);
-  for (const o of L) o.to = (o.to || new T.Vector3()).copy(o.off).multiplyScalar(Math.exp(-.8 * dt));
-  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = a.flo.x - b.flo.x, dz = a.flo.z - b.flo.z, d = Math.hypot(dx, dz); const R = .68; if (d >= R) continue; if (d < .01) { dx = a.id < b.id ? .01 : -.01; dz = 0; d = .01; } const p = (R - d) / d * k * .5; a.to.x += dx * p; a.to.z += dz * p; b.to.x -= dx * p; b.to.z -= dz * p; }
-  for (const o of L) { world.uv(o.ru, o.rv, v3); v2.copy(v3).add(o.to); world.keep(v2); o.off.copy(v2.sub(v3)); o.off.y = 0; if (o.off.length() > 1.6) o.off.setLength(1.6); }
+  for (const o of L) o.to = (o.to || new T.Vector3()).copy(o.off).multiplyScalar(o === me ? 0 : o.speed > .3 ? Math.exp(-1.2 * dt) : 1);
+  for (let i = 0; i < L.length; i++) for (let j = i + 1; j < L.length; j++) { const a = L[i], b = L[j]; let dx = a.flo.x - b.flo.x, dz = a.flo.z - b.flo.z, d = Math.hypot(dx, dz); const R = .68; if (d >= R) continue; if (d < .01) { dx = a.id < b.id ? .01 : -.01; dz = 0; d = .01; } const p = (R - d) / d * k * .5; const A = a === me ? 0 : b === me ? 2 : 1, B = 2 - A; a.to.x += dx * p * A; a.to.z += dz * p * A; b.to.x -= dx * p * B; b.to.z -= dz * p * B; }
+  for (const o of L) { if (o === me) { o.off.set(0, 0, 0); continue; } world.uv(o.ru, o.rv, v3); v2.copy(v3).add(o.to); world.keep(v2); o.off.copy(v2.sub(v3)); o.off.y = 0; if (o.off.length() > 1.6) o.off.setLength(1.6); }
 }
 function partnerOf(o, now) { let b = null, s = 0; for (const q of all()) { if (q === o || blocked.has(q.id) || !q.body.ok) continue; const d = dist(o, q); if (d > 4.6) continue; const w = 1 / (d + .5) + (now - q.spoke < 5 || q.talk > .15 ? 2 : 0) + (q === o.last ? .25 : 0); if (w > s) { s = w; b = q; } } o.last = b; return b; }
 function place(o, dt, now) {
@@ -276,9 +277,9 @@ function place(o, dt, now) {
   const sitting = o.seat >= 0, seat = sitting ? world.seat(o.seat) : null; o.sit = first ? +sitting : Math.min(1, Math.max(0, o.sit + (sitting ? dt : -dt) * 2.2));
   world.avoid(world.uv(o.ru, o.rv, v1)).add(o.off); if (!o.flo) o.flo = v1.clone();
   const mv = first ? 0 : Math.hypot(v1.x - o.flo.x, v1.z - o.flo.z) / Math.max(dt, .001); o.speed += ((sitting ? 0 : Math.min(mv, 5)) - o.speed) * (1 - Math.exp(-8 * dt));
-  let yaw = o.yaw; const pal = partnerOf(o, now);
-  if (sitting) yaw = seat.yaw; else if (o.speed > .25) yaw = mv > .12 ? Math.atan2(v1.x - o.flo.x, v1.z - o.flo.z) : o.yaw; else if (o.gazeUntil > now) yaw = Math.PI; else if (pal) { v2.copy(pal.body.root.position); const front = Math.atan2(-v1.x, -v1.z), d = Math.atan2(v2.x - v1.x, v2.z - v1.z) - front; yaw = front + Math.max(-1.55, Math.min(1.55, Math.atan2(Math.sin(d), Math.cos(d)))); /* 등만 보이지 않게 몸은 비스듬히, 고개로 마저 바라본다 */ } else if (first) yaw = Math.atan2(-v1.x, -v1.z);
-  o.yaw = first ? yaw : turn(o.yaw, yaw, o.speed > .25 ? 10 : 4.5, dt); r.rotation.y = o.yaw; o.flo.copy(v1);
+  if (o.speed > .25) o.movedAt = now; const rest = now - (o.movedAt ?? -9); let yaw = o.yaw; const pal = partnerOf(o, now);
+  if (sitting) yaw = seat.yaw; else if (o.speed > .25) yaw = mv > .12 ? Math.atan2(v1.x - o.flo.x, v1.z - o.flo.z) : o.yaw; else if (o.gazeUntil > now) yaw = Math.PI; else if (pal && rest > 1.3) { v2.copy(pal.body.root.position); const front = Math.atan2(-v1.x, -v1.z), d = Math.atan2(v2.x - v1.x, v2.z - v1.z) - front; yaw = front + Math.max(-1.55, Math.min(1.55, Math.atan2(Math.sin(d), Math.cos(d)))); /* 등만 보이지 않게 몸은 비스듬히, 고개로 마저 바라본다 */ } else if (first) yaw = Math.atan2(-v1.x, -v1.z);
+  o.yaw = first ? yaw : turn(o.yaw, yaw, o.speed > .25 ? 10 : 2.6, dt); r.rotation.y = o.yaw; o.flo.copy(v1);
   a.look = pal && !(o.gazeUntil > now) ? pal.body.headTop(v3).setY(v3.y - .15) && (o.lookV = (o.lookV || new T.Vector3()).copy(v3)) : null;
   // 목소리 크기나 글자 수에 맞춰 입을 움직인다
   const lv = o === me ? (voice.level && !voice.muted ? voice.level() : 0) : voice.levelOf(o.id), typed = o.chatUntil > now ? .55 + .35 * Math.abs(Math.sin(now * 7)) : 0;
@@ -302,9 +303,18 @@ function tags(now) {
   boxes.forEach((b, i) => { for (let n = 0; n < 6; n++) { const c = boxes.slice(0, i).find(c => Math.abs(b.x - c.x) < (b.o.w + c.o.w) / 2 + 2 && b.y > c.y - c.o.h - 3 && b.y - b.o.h < c.y); if (!c) break; b.y = c.y - c.o.h - 4; } b.y = Math.max(b.o.h + 62, b.y);
     const c = boxes.slice(0, i).find(c => Math.abs(b.x - c.x) < (b.o.w + c.o.w) / 2 && b.y > c.y - c.o.h && b.y - b.o.h < c.y); if (c) { const w = (b.o.w + c.o.w) / 2 + 4, side = b.x >= c.x ? 1 : -1; b.x = c.x + side * w; if (b.x < b.o.w / 2 || b.x > world.vw - b.o.w / 2) b.x = c.x - side * w; } b.o.ty = b.o.ty == null ? b.y : b.o.ty + (b.y - b.o.ty) * .35; b.o.tag.style.transform = `translate(${(b.x - b.o.w / 2).toFixed(1)}px,${(b.o.ty - b.o.h).toFixed(1)}px)`; b.o.tag.style.zIndex = Math.round(100 + b.z * 5); });
 }
-function follow(now) {
-  if (free || !me?.body.ok) return; v1.copy(me.body.root.position); v1.y += (me.seat >= 0 ? .8 : 1) + .4 * Math.min(1, Math.max(0, world.want.zoom - 1.1)); const pal = me.gazeUntil > now ? null : me.last;
-  if (pal) { v2.copy(pal.body.root.position); v2.y += 1; const gap = Math.abs(v1.x / -v1.z - v2.x / -v2.z) * 1150, k = Math.min(.45, .27 * world.vis * world.cam.aspect / Math.max(1, gap)); v1.lerp(v2, k); } world.lookAt(v1); // 내가 화면에서 벗어나지 않는 만큼만 상대 쪽으로 
+// 카메라: 걷는 동안만 함께 움직이고, 멈추면 그 자리에 선다. 뒤늦게 가운데로 끌려오지 않는다
+let focus = 0, camV = [0, 0];
+function follow(now, dt) {
+  if (free || !me?.body.ok) return; const w = world.want, half = [world.vis * world.cam.aspect / 2, world.vis / 2];
+  v1.copy(me.body.root.position); v1.y += me.seat >= 0 ? .8 : 1; const at = [836 + v1.x * 1150 / -v1.z, world.map.yh + (world.H - v1.y) * 1150 / -v1.z];
+  const d = [at[0] - world.cx, at[1] - world.cy], going = me.walking && me.sit < .5;
+  if (!going && (Math.abs(d[0]) > half[0] * .86 || Math.abs(d[1]) > half[1] * .9)) focus = now + 2;
+  if (going) focus = 0;
+  if (focus > now) { w.x = at[0]; w.y = at[1]; camV = [0, 0]; return; } // 입장, 배경 바꾸기, 앉기: 한 번만 나를 비춘다
+  const g = +going, c = [world.cx, world.cy];
+  for (const a of [0, 1]) { const m = half[a] * (a ? .3 : .22), over = Math.abs(d[a]) > m ? d[a] - Math.sign(d[a]) * m : 0; camV[a] += (over * 3.2 * g - camV[a]) * (1 - Math.exp(-(g ? 6 : 28) * dt)); c[a] += camV[a] * dt; }
+  [w.x, w.y] = c; world.fit(); world.cx = w.x; world.cy = w.y;
 }
 /* 화질: 느리면 단계별로 낮춘다 */
 let lvl = quality === 'low' ? 3 : 0, acc = 0, cnt = 0;
@@ -314,7 +324,7 @@ addEventListener('resize', () => { applyQ(); }); applyQ();
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, raw); last = t; if (!world.map || loadingMap && !world.map) return; const now = t / 1000;
-  measure(raw); if (me) { walk(dt); spread(dt); for (const o of all()) place(o, dt, now); follow(now); } else { world.want.x = 836 + Math.sin(now * .09) * 150; world.want.zoom = 1.08; }
+  measure(raw); if (me) { walk(dt); spread(dt); for (const o of all()) place(o, dt, now); follow(now, dt); } else { world.want.x = 836 + Math.sin(now * .09) * 150; world.want.zoom = 1.08; }
   drawScreens(now, dt); moveParts(now); world.frame(dt); if (me) tags(now);
 }
 setInterval(() => { // 음성 거리와 안내. 화면이 가려져도 돈다
