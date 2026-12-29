@@ -12,7 +12,7 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem('madang
 /* ---------- 상태 ---------- */
 const ROOM_W = 8, ROOM_D = 7, WALK = 1.35, RUN = 3.3;            // 공용 공간 크기(m)와 속도
 const SEAT_UV = [[.3, .3], [.43, .22], [.57, .22], [.7, .3], [.28, .6], [.72, .6]]; // 앉은 자리끼리의 거리 계산용
-const world = new World($('c')), sound = new Sound();
+const world = (() => { try { return new World($('c')); } catch (e) { $('go').disabled = $('goQuiet').disabled = true; $('err').textContent = '이 브라우저에서는 3D 화면을 열 수 없어요. 크롬이나 사파리에서 다시 열어 주세요.'; throw e; } })(), sound = new Sound();
 const people = new Map(), blocked = new Set(), log = [];
 let me = null, bus = null, inside = false, ice = [], retry = 0, dm = null, mapId = 'cafe', loadingMap = false, tv = true, board = ['', 0], screens = {}, meters = 0;
 const voice = new Voice((id, d) => tell({ t: 'signal', to: id, data: d }));
