@@ -134,10 +134,11 @@ const LINE = {
   can: '<path d="M6 8h12l-1.500 13h-9zM5 8h14M12 8l1.500-5H17"/>', cup: '<path d="M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3.500v3M12.500 3.500v3"/>',
   mallow: '<path d="M12 21c-3.500 0-6-2.300-6-5.500 0-4 4-5.500 4.500-10.500 3 1.500 4 4 3.800 6.300 1-.4 1.500-1.300 1.600-2.300 1.400 1.700 2.100 4 2.100 6.500 0 3.200-2.500 5.500-6 5.500z"/>', dance: '<circle cx="7" cy="18" r="2.700"/><circle cx="17" cy="16" r="2.700"/><path d="M9.700 18V6l10-2v12"/>',
   log: '<path d="M4 5h16v11H11l-4.500 4v-4H4zM8 9h8M8 12h5"/>', fold: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M15 5l-7 7 7 7"/>' }, svg = i => `<svg viewBox="0 0 24 24" aria-hidden="true">${LINE[i]}</svg>`;
-function fold(shut) { $('side').classList.toggle('shut', shut); $('fold').innerHTML = svg(shut ? 'menu' : 'fold'); $('fold').title = shut ? '버튼 펼치기' : '버튼 숨기기'; $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !shut); store.set('shut', shut); }
+const SHORT = { sit: '앉기', stand: '일어서기', wave: '인사', face: '감정', wish: '소원', can: '음료', cup: '음료', mallow: '굽기', dance: '춤', log: '기록', menu: '펼치기', fold: '숨기기' }, face2 = i => `${svg(i)}<span>${SHORT[i]}</span>`;
+function fold(shut) { $('side').classList.toggle('shut', shut); $('fold').innerHTML = face2(shut ? 'menu' : 'fold'); $('fold').title = shut ? '버튼 펼치기' : '버튼 숨기기'; $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !shut); store.set('shut', shut); }
 fold(!!store.get('shut')); $('fold').onclick = () => fold(!$('side').classList.contains('shut'));
 function drawActs() {
-  const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = svg(i); x.onclick = f; b.append(x); };
+  const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = face2(i); x.onclick = f; b.append(x); };
   add(me.seat >= 0 ? 'stand' : 'sit', me.seat >= 0 ? (world.seats[me.seat].sit ? '일어서기' : '무대에서 나오기') : '앉기', sitToggle, me.seat >= 0); add('wave', '인사', () => doAct('wave')); add('face', '감정 표현', emoteSheet);
   for (const [k, n] of ACTS[mapId] || []) add(k, PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('log', '대화 기록', logSheet);
 }
@@ -207,27 +208,33 @@ let toastT; function toast(t, s = 3) { let d = $('toast'); if (!d) { d = el('div
 /* ---------- 화면과 카메라 ---------- */
 const cv = $('c'), g = cv.getContext('2d', { alpha: false }), cam = { x: 512, y: 560, z: 1 }, want = { x: 512, y: 560, z: 1 }; let quality = store.get('q') || 'auto', vw = 1, vh = 1, dpr = 1, lvl = quality === 'low' ? 2 : 0, loose = false, mark = null;
 const MW = () => world.map?.w || SIZE, MH = () => world.map?.h || SIZE, least = () => Math.max(vw / MW(), vh / MH()), base = () => Math.max(least(), Math.max(vw, vh) / SIZE * (vh > vw ? 1.06 : 1));
-function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1][lvl], devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr; want.z = base(); hold(want); Object.assign(cam, want); }
+let zoom = Math.min(3, Math.max(.3, store.get('zoom') || 1)); // 사람이 고른 화면 크기. 1이 기본
+function zoomTo(z) { want.z = Math.min(Math.min(3, base() * 2.2), Math.max(least(), z)); zoom = want.z / base(); store.set('zoom', zoom); hold(want); if (me && !loose) center(); zoomKeys(); }
+function zoomKeys() { $('zout').disabled = want.z <= least() * 1.01; $('zin').disabled = want.z >= Math.min(3, base() * 2.2) * .99; }
+$('zin').onclick = () => zoomTo(want.z * 1.25); $('zout').onclick = () => zoomTo(want.z / 1.25);
+function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1][lvl], devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr; want.z = base() * zoom; hold(want); Object.assign(cam, want); zoomKeys(); }
 function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(MW() - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(MH() - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
 const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh / 2, ux = x => (x - vw / 2) / cam.z + cam.x, uy = y => (y - vh / 2) / cam.z + cam.y;
 // 앉으면 같이 앉은 모임이 보이게 한다
-function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50; } want.z = base(); hold(want); }
+function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50; } want.z = base() * zoom; hold(want); }
+// 내 시점: 걷는 동안 나를 화면 가운데 두고 천천히 부드럽게 따라간다. 손으로 끌어 둘러보는 동안에는 멈추고, 걸으면 돌아온다
+function center() { if (me.seat >= 0 && me.there) return focus(); want.x = me.x; want.y = me.y - 50; }
 function follow(dt) {
-  if (me && !loose && me.way.length) { const hw = vw / 2 / cam.z * (vh > vw ? .2 : .36), hh = vh / 2 / cam.z * .3, dx = me.x - want.x, dy = me.y - 50 - want.y; if (Math.abs(dx) > hw) want.x = me.x - Math.sign(dx) * hw; if (Math.abs(dy) > hh) want.y = me.y - 50 - Math.sign(dy) * hh; }
-  hold(want); const k = 1 - Math.exp(-7 * dt); cam.x += (want.x - cam.x) * k; cam.y += (want.y - cam.y) * k; cam.z += (want.z - cam.z) * k; hold(cam);
+  if (me && !loose && !(me.seat >= 0 && me.there)) center();
+  hold(want); const k = 1 - Math.exp(-3 * dt), kz = 1 - Math.exp(-5 * dt); cam.z += (want.z - cam.z) * kz; cam.x += (want.x - cam.x) * k; cam.y += (want.y - cam.y) * k; hold(cam);
 }
 
 /* ---------- 조작 ---------- */
-const keys = new Set(), touches = new Map(), DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }; let drag = null, pinch = 0, running = false, lastTap = 0;
-cv.addEventListener('pointerdown', e => { if (!me) return; document.activeElement?.blur?.(); cv.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); drag = touches.size === 1 ? { far: 0 } : null; pinch = 0; });
+const keys = new Set(), touches = new Map(), DIR = { ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0], ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1] }; let drag = null, running = false, lastTap = 0;
+cv.addEventListener('pointerdown', e => { if (!me) return; document.activeElement?.blur?.(); cv.setPointerCapture(e.pointerId); touches.set(e.pointerId, [e.clientX, e.clientY]); drag = touches.size === 1 ? { far: 0 } : null; });
 cv.addEventListener('pointermove', e => {
   const p = touches.get(e.pointerId); if (!p) return; const dx = e.clientX - p[0], dy = e.clientY - p[1]; p[0] = e.clientX; p[1] = e.clientY;
   if (touches.size === 1 && drag) { drag.far += Math.hypot(dx, dy); if (drag.far > 9) { loose = true; want.x -= dx / cam.z; want.y -= dy / cam.z; hold(want); cam.x = want.x; cam.y = want.y; } }
-  else if (touches.size === 2) { const [a, b] = [...touches.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]); if (pinch) { want.z *= d / pinch; loose = true; hold(want); } pinch = d; }
+  
 });
-const up = e => { const d = drag; if (!touches.delete(e.pointerId)) return; drag = null; pinch = 0; if (!touches.size && d && d.far <= 9 && e.type === 'pointerup') tap(e.clientX, e.clientY); };
+const up = e => { const d = drag; if (!touches.delete(e.pointerId)) return; drag = null; if (!touches.size && d && d.far <= 9 && e.type === 'pointerup') tap(e.clientX, e.clientY); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
-cv.addEventListener('wheel', e => { e.preventDefault(); if (me) { want.z *= Math.exp(-e.deltaY * .0013); loose = true; hold(want); } }, { passive: false });
+cv.addEventListener('wheel', e => { e.preventDefault(); if (me) zoomTo(want.z * Math.exp(-e.deltaY * .0013)); }, { passive: false });
 const door = (x, y) => { const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])]; return L.find(d => Math.hypot(d[1] - x, (d[2] - 34 - y) * .8) < 40); };
 function tap(X, Y) {
   const x = ux(X), y = uy(Y), d = door(x, y); if (d) return goMap(d[0]);
