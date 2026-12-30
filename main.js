@@ -89,7 +89,7 @@ function handle(m) {
   else if (m.t === 'exit') { const o = people.get(m.id); if (o) note(`${o.name} 님이 나갔어요.`); remove(m.id); }
   else if (m.t === 'state') {
     const o = people.get(m.p.id); if (!o) return; const prop = o.prop, av = o.av;
-    Object.assign(o, m.p); trail(o, m.p); if (av !== o.av) dress(o); else if (prop !== o.prop) o.body.hold(makeProp(o.prop)); nameTag(o); chalk(m.p);
+    const { u, v, ts, ...rest } = m.p; Object.assign(o, rest); trail(o, m.p); if (av !== o.av) dress(o); else if (prop !== o.prop) o.body.hold(makeProp(o.prop)); nameTag(o); chalk(m.p);
     if (me.seat >= 0 && o.seat === me.seat && o.id < me.id) { me.seat = -1; push(); drawActs(); toast('다른 분이 먼저 앉은 자리예요.'); }
   } else if (m.t === 'chat') { const o = people.get(m.from); if (o && !blocked.has(o.id)) speak(o, m.text, m.dm); }
   else if (m.t === 'act') { const o = people.get(m.from); if (o && !blocked.has(o.id)) act(o, m.k); }
@@ -97,13 +97,18 @@ function handle(m) {
 }
 let pushT = 0, dirty = false;
 function push() { dirty = true; }
+// 위치를 계산한 바로 그 순간의 시각. 움직이는 동안은 화면을 그린 시각을 쓴다
+const stamp = () => me.walking && performance.now() - me.at < 100 ? me.at : performance.now();
 // 보낸 시각을 기준으로 발자취를 쌓는다. 인터넷 도착이 들쭉날쭉해도 걸음은 고르게 보인다
 function trail(o, p) {
-  const now = performance.now(), q = o.path, last = q[q.length - 1]; if (p.ts && p.ts === o.sent) return; // 같은 소식의 반복
-  let t = now; if (p.ts) { o.lag = Math.min((o.lag ?? 1e15) + 1, now - p.ts); t = p.ts + o.lag; } o.sent = p.ts;
-  q.push([Math.max(last[0] + 1, t), p.u, p.v]); if (q.length > 20) q.shift();
+  const now = performance.now(), q = o.path, last = q[q.length - 1]; if (p.ts && p.ts <= o.sent) return; // 반복이거나 더 옛날 소식
+  let t = now; if (p.ts) { o.lag = Math.min((o.lag ?? 1e15) + .5, now - p.ts); t = p.ts + o.lag; const late = now - t; o.jit = Math.max(late, (o.jit ?? 60) * .97); } o.sent = p.ts;
+  o.u = p.u; o.v = p.v; q.push([Math.max(last[0] + 1, t), p.u, p.v]); if (q.length > 40) q.shift();
 }
-setInterval(() => { if (!me || !dirty || performance.now() - pushT < 140) return; pushT = performance.now(); dirty = false; const { name, av, u, v, seat, muted, prop, run } = me; tell({ t: 'state', p: { name, av, u: +u.toFixed(3), v: +v.toFixed(3), seat, muted, prop, run, board: me.board, ts: Math.round(performance.now()) } }); }, 60);
+voice.onmove = (id, m) => { const o = people.get(id), f = x => typeof x === 'number' && x >= 0 && x <= 1; if (o && f(m.u) && f(m.v) && m.ts > 0) { o.direct = performance.now(); trail(o, m); } };
+let mu = 0, mv0 = 0, still = 0;
+setInterval(() => { if (!me) return; if (me.u !== mu || me.v !== mv0) { mu = me.u; mv0 = me.v; still = 0; } else if (++still > 6) return; voice.move({ u: +mu.toFixed(4), v: +mv0.toFixed(4), ts: stamp() }); }, 40); // 멈춘 뒤에도 몇 번 더 보내 마지막 자리를 확실히 알린다
+setInterval(() => { if (!me || !dirty || performance.now() - pushT < 100) return; pushT = performance.now(); dirty = false; const { name, av, u, v, seat, muted, prop, run } = me; tell({ t: 'state', p: { name, av, u: +u.toFixed(4), v: +v.toFixed(4), seat, muted, prop, run, board: me.board, ts: stamp() } }); }, 60);
 function leave(msg = '') {
   inside = false; const b = bus; bus = null; if (b) { b.onclose = null; b.close(); } voice.stop(); [...people.keys()].forEach(remove);
   if (me) { me.body.dispose(); me.blob.removeFromParent(); me.tag.remove(); me = null; } retry = 0; goal = null; keys.clear(); log.length = 0;
@@ -238,6 +243,9 @@ function tap(x, y) {
   const p = world.floorHit(x, y); if (!p) return; const now = performance.now(); running = now - lastTap < 330; lastTap = now;
   if (me.seat >= 0) { me.seat = -1; drawActs(); } goal = world.toUV(p.x, p.z); free = false;
 }
+// 누른 곳에 도착 표시를 그려 둔다
+const mark = new T.Mesh(new T.RingGeometry(.2, .27, 40), new T.MeshBasicMaterial({ color: 0xfff3e0, transparent: true, opacity: 0, depthWrite: false })); mark.rotation.x = -Math.PI / 2; mark.renderOrder = -3; world.scene.add(mark);
+function showMark(dt) { if (goal) { world.avoid(world.uv(...goal, mark.position)).setY(.006); } const m = mark.material; m.opacity += ((goal ? .85 : 0) - m.opacity) * Math.min(1, dt * (goal ? 14 : 7)); mark.visible = m.opacity > .02; }
 const DIR = { ArrowUp: [0, -1], KeyW: [0, -1], ArrowDown: [0, 1], KeyS: [0, 1], ArrowLeft: [-1, 0], KeyA: [-1, 0], ArrowRight: [1, 0], KeyD: [1, 0] };
 addEventListener('keydown', e => { if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') return closeSheet(); if (!me || !$('sheet').hidden) return; if (DIR[e.code]) { keys.add(e.code); goal = null; e.preventDefault(); } else if (e.key === 'Enter' && !e.target.matches('button')) { $('msg').focus(); e.preventDefault(); } else if (e.code === 'KeyE') sitToggle(); if (e.key === 'Shift') running = true; });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Shift') running = false; }); addEventListener('blur', () => keys.clear());
@@ -250,13 +258,13 @@ function pace() { const [l, r] = world.edge(world.uv(me.u, me.v).z); return (run
 function walk(dt) { // 내 이동. 내 배경의 실제 크기로 걷고, 공용 좌표로 바꿔 모두에게 보낸다
   let dx = joy.x, dz = joy.y; for (const k of keys) { dx += DIR[k][0]; dz += DIR[k][1]; } const l = Math.hypot(dx, dz), p = world.uv(me.u, me.v); let v = 0, tx, tz;
   if (l > .15) { goal = null; v = pace() * Math.min(1, keys.size ? 1 : Math.max(.45, l)); tx = p.x + dx / l * v * dt; tz = p.z + dz / l * v * dt; free = false; }
-  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < (goal.best ?? 1e9) - .02) { goal.best = d; goal.stuck = 0; } else goal.stuck = (goal.stuck || 0) + dt; if (d < .06 || goal.t > 25 || goal.stuck > .7) goal = null; else { goal.t = (goal.t || 0) + dt; v = pace(); const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
+  else if (goal) { const g = world.uv(...goal), gx = g.x - p.x, gz = g.z - p.z, d = Math.hypot(gx, gz); if (d < (goal.best ?? 1e9) - .02) { goal.best = d; goal.stuck = 0; } else goal.stuck = (goal.stuck || 0) + dt; if (d < .015 || goal.t > 25 || goal.stuck > .7) goal = null; else { goal.t = (goal.t || 0) + dt; v = pace(); const s = Math.min(1, v * dt / d); tx = p.x + gx * s; tz = p.z + gz * s; } }
   me.walking = !!v; if (!v) return; if (me.seat >= 0) { me.seat = -1; drawActs(); }
   v1.set(tx, 0, tz); // 사람과 모닥불은 비껴서 돌아간다
   for (const o of people.values()) { if (o.sit > .5 || !o.flo) continue; const ax = v1.x - o.flo.x, az = v1.z - o.flo.z, d = Math.hypot(ax, az), R = .5; if (d < R && d > .001) { const push = (R - d) * Math.min(1, dt * 14), side = v * .55 * dt; v1.x += ax / d * push - az / d * side; v1.z += az / d * push + ax / d * side; } }
   for (const b of world.blocks) { const ax = v1.x - b.x, az = v1.z - b.z, d = Math.hypot(ax, az), R = b.r + .32; if (d < R && d > .001) { const s = Math.sign((dx || (goal && world.uv(...goal, v2).x - b.x) || ax || 1) * -az) * v * .8 * dt; v1.x += -az / d * s; v1.z += ax / d * s; } }
   let [u, w] = world.toUV(...(q => [q.x, q.z])(world.keep(v1)));
-  const fx = p.x, fz = p.z; me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); const n = world.uv(me.u, me.v, v2); me.walking = Math.hypot(n.x - fx, n.z - fz) > v * dt * .3; /* 벽에 막혔으면 걷는 것이 아니다 */ me.hang = false; me.gazeUntil = 0; push();
+  const fx = p.x, fz = p.z; me.u = Math.min(1, Math.max(0, u)); me.v = Math.min(1, Math.max(0, w)); const n = world.uv(me.u, me.v, v2); me.walking = Math.hypot(n.x - fx, n.z - fz) > v * dt * .3; /* 벽에 막혔으면 걷는 것이 아니다 */ me.at = last; me.hang = false; me.gazeUntil = 0; push();
 }
 
 /* ---------- 매 프레임 ---------- */
@@ -271,9 +279,9 @@ function spread(dt) {
 function partnerOf(o, now) { let b = null, s = 0; for (const q of all()) { if (q === o || blocked.has(q.id) || !q.body.ok) continue; const d = dist(o, q); if (d > 4.6) continue; const w = 1 / (d + .5) + (now - q.spoke < 5 || q.talk > .15 ? 2 : 0) + (q === o.last ? .25 : 0); if (w > s) { s = w; b = q; } } o.last = b; return b; }
 function place(o, dt, now) {
   const a = o.body; if (!a.ok) return; const r = a.root, first = !o.placed;
-  if (o === me) { o.ru = o.u; o.rv = o.v; } else if (first) { o.ru = o.u; o.rv = o.v; } else { // 받은 위치 사이를 조금 늦게(0.35초) 이어 그려 끊김이 없게 한다
-    const q = o.path, at = performance.now() - 350; let i = q.length - 1; while (i > 0 && q[i][0] > at) i--; const a0 = q[i], b0 = q[i + 1]; let u = a0[1], w = a0[2];
-    if (b0) { const span = Math.min(b0[0] - a0[0], 260), k = Math.min(1, Math.max(0, (at - (b0[0] - span)) / Math.max(1, span))); u += (b0[1] - u) * k; w += (b0[2] - w) * k; } let k = 1 - Math.exp(-14 * dt); const gap = world.uv(u, w, v1).distanceTo(world.uv(o.ru, o.rv, v2)); if (gap > .01 && gap < 6) k = Math.min(k, (1 + .35 * gap) * dt / gap); /* 내 맵이 더 넓어도 사람 걸음 속도로 따라온다 */ o.ru += (u - o.ru) * k; o.rv += (w - o.rv) * k; }
+  if (o === me) { o.ru = o.u; o.rv = o.v; } else if (first) { o.ru = o.u; o.rv = o.v; } else { // 받은 위치 사이를 조금 늦게 이어 그려 끊김이 없게 한다
+    const q = o.path, aim = Math.min(420, (performance.now() - (o.direct || -1e9) < 1500 ? 45 : 110) + (o.jit ?? 60)); o.delay = (o.delay ?? aim) + (aim - (o.delay ?? aim)) * Math.min(1, dt * 3); const at = performance.now() - o.delay; let i = q.length - 1; while (i > 0 && q[i][0] > at) i--; const a0 = q[i], b0 = q[i + 1]; let u = a0[1], w = a0[2];
+    if (b0) { const span = Math.min(b0[0] - a0[0], 160), k = Math.min(1, Math.max(0, (at - (b0[0] - span)) / Math.max(1, span))); u += (b0[1] - u) * k; w += (b0[2] - w) * k; } let k = 1 - Math.exp(-24 * dt); const gap = world.uv(u, w, v1).distanceTo(world.uv(o.ru, o.rv, v2)); if (gap > .01 && gap < 6) k = Math.min(k, (1.3 + 1.2 * gap) * dt / gap); /* 내 맵이 더 넓어도 사람 걸음 속도로 따라온다 */ o.ru += (u - o.ru) * k; o.rv += (w - o.rv) * k; }
   const sitting = o.seat >= 0, seat = sitting ? world.seat(o.seat) : null; o.sit = first ? +sitting : Math.min(1, Math.max(0, o.sit + (sitting ? dt : -dt) * 2.2));
   world.avoid(world.uv(o.ru, o.rv, v1)).add(o.off); if (!o.flo) o.flo = v1.clone();
   const mv = first ? 0 : Math.hypot(v1.x - o.flo.x, v1.z - o.flo.z) / Math.max(dt, .001); o.speed += ((sitting ? 0 : Math.min(mv, 5)) - o.speed) * (1 - Math.exp(-8 * dt));
@@ -286,7 +294,7 @@ function place(o, dt, now) {
   const was = o.talk > .15; o.talk = Math.max(typed, Math.min(1, Math.max(0, lv - .012) * 9)); o.voiced = lv > .03 ? now : o.voiced || 0; if (lv > .03) o.spoke = now; if (was !== o.talk > .15) nameTag(o);
   if (o.emoteUntil < now) o.emote = null; if (o.moodUntil < now) o.mood = null;
   if (o.sit > .5) r.scale.setScalar(1);
-  a.update(dt, { speed: o.speed, seated: sitting, talk: o.talk, chatting: o.chatUntil > now || now - o.voiced < 1.2, emote: o.emote, mood: o.mood, sip: o.sipUntil > now, style: o.style, hang: o.hang, roast: o.prop === 'mallow' });
+  a.update(dt, { speed: o === me && !me.walking ? 0 : o.speed, seated: sitting, talk: o.talk, chatting: o.chatUntil > now || now - o.voiced < 1.2, emote: o.emote, mood: o.mood, sip: o.sipUntil > now, style: o.style, hang: o.hang, roast: o.prop === 'mallow' });
   if (o.sit > 0) { const s = seat || world.seat(o.lastSeat ?? 0); r.position.set(0, 0, 0); r.updateWorldMatrix(true, true); a.bones.Bip01_Pelvis.getWorldPosition(v2); v3.copy(s.pos); v3.y += .1 + s.lift; v3.sub(v2); const k = o.sit * o.sit * (3 - 2 * o.sit); r.position.lerpVectors(v1, v3, k); } else r.position.copy(v1);
   if (sitting) o.lastSeat = o.seat;
   o.blob.visible = o.sit < .5; o.blob.position.set(v1.x, .004, v1.z); o.placed = true;
@@ -324,7 +332,7 @@ addEventListener('resize', () => { applyQ(); }); applyQ();
 let last = performance.now();
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, raw); last = t; if (!world.map || loadingMap && !world.map) return; const now = t / 1000;
-  measure(raw); if (me) { walk(dt); spread(dt); for (const o of all()) place(o, dt, now); follow(now, dt); } else { world.want.x = 836 + Math.sin(now * .09) * 150; world.want.zoom = 1.08; }
+  measure(raw); if (me) { walk(dt); spread(dt); for (const o of all()) place(o, dt, now); follow(now, dt); showMark(dt); } else { world.want.x = 836 + Math.sin(now * .09) * 150; world.want.zoom = 1.08; }
   drawScreens(now, dt); moveParts(now); world.frame(dt); if (me) tags(now);
 }
 setInterval(() => { // 음성 거리와 안내. 화면이 가려져도 돈다

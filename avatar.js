@@ -75,7 +75,7 @@ export class Avatar {
     a.timeScale = speed;
     if (cur === name) return;
     a.reset().play(); a.timeScale = speed;
-    if (cur) { a.crossFadeFrom(this.acts[cur + layer], .3, false); }
+    if (cur) { a.crossFadeFrom(this.acts[cur + layer], this.going || cur === 'walk' || cur === 'run' ? .16 : .3, false); }
     this.lay[layer] = name;
   }
   // s: {speed, seated, talk(0..1), chatting, emote, sip}

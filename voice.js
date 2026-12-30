@@ -26,6 +26,9 @@ export class Voice {
     this.close(id);
     const pc = new RTCPeerConnection({ iceServers: ice }), p = { pc, sid, live: null, ice: [], chain: Promise.resolve(), born: Date.now() };
     this.peers.set(id, p);
+    // 걸음은 중계 서버를 거치지 않고 이 통로로 바로 보낸다. 늦은 것은 버리고 새것만 쓴다
+    p.dc = pc.createDataChannel('move', { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
+    p.dc.onmessage = e => { try { const m = JSON.parse(e.data); if (this.peers.get(id) === p) this.onmove?.(id, m); } catch {} };
     pc.onicecandidate = e => { if (e.candidate) this.send(id, { sid, ice: e.candidate }); };
     pc.ontrack = e => {
       const st = new MediaStream([e.track]);
@@ -72,5 +75,7 @@ export class Voice {
     if (p.gain) { const v = hear ? Math.min(1, (HEAR - d) / (HEAR - FULL)) ** 1.4 : 0; p.gain.gain.setTargetAtTime(v, this.ac.currentTime, .06); p.pan?.pan.setTargetAtTime(Math.max(-.7, Math.min(.7, pan)), this.ac.currentTime, .06); }
     return { hear, ok: p.pc.connectionState === 'connected' };
   }
+  linked(id) { return this.peers.get(id)?.dc.readyState === 'open'; }
+  move(m) { const s = JSON.stringify(m); for (const p of this.peers.values()) if (p.dc.readyState === 'open' && p.dc.bufferedAmount < 4000) p.dc.send(s); }
   levelOf(id) { const p = this.peers.get(id); return p?.level && p.gain?.gain.value > .02 ? p.level() : 0; }
 }
