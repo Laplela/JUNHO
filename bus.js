@@ -15,7 +15,7 @@ export class RoomBus {
     this.start(room).catch(() => this.fail());
   }
   async start(room) {
-    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('starlight-town/v5/' + room)));
+    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('starlight-town/v6/' + room)));
     this.key = await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     this.topic = 'malsori/' + [...raw.slice(32, 48)].map(b => b.toString(16).padStart(2, '0')).join('');
     const will = await this.seal({ t: 'lost', from: this.id, n: -1 });
