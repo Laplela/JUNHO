@@ -15,7 +15,11 @@ small{font-weight:400;opacity:.75;font-size:12.5px}
 #mapBtn{display:grid;text-align:left;padding:5px 14px;line-height:1.25}#set{padding:0 11px}
 #bar{position:fixed;left:0;right:0;bottom:0;padding:26px 10px calc(10px + var(--sb));display:grid;gap:8px;background:linear-gradient(transparent,rgba(20,8,38,.72));pointer-events:none}#bar>*{pointer-events:auto}
 #near{margin:0;text-align:center;font-size:13px;text-shadow:0 1px 4px #000;pointer-events:none!important}
-#acts{display:flex;gap:7px;overflow-x:auto;scrollbar-width:none;justify-content:safe center}#acts::-webkit-scrollbar{display:none}#acts button{flex:none;min-height:40px;padding:0 13px}#acts .on{background:var(--cream);color:var(--solid)}
+#side{position:fixed;right:calc(10px + env(safe-area-inset-right));bottom:calc(94px + var(--sb));display:grid;justify-items:end;gap:8px;pointer-events:none}#side button{pointer-events:auto;width:46px;height:46px;padding:0;display:grid;place-items:center;border-radius:50%}
+#acts{display:grid;gap:8px}#acts .on{background:var(--cream);color:var(--solid)}#side.shut #acts{display:none}#fold{background:rgba(34,20,58,.5)}#fold svg{transition:transform .2s}
+#stick{position:fixed;left:calc(14px + env(safe-area-inset-left));bottom:calc(94px + var(--sb));width:116px;height:116px;border-radius:50%;background:rgba(34,20,58,.45);border:2px solid var(--line);touch-action:none;cursor:grab}#stick i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,241,221,.82);box-shadow:0 3px 10px rgba(0,0,0,.35)}#stick.on{border-color:var(--pink)}#stick.off{display:none}
+@media(max-height:560px){#side{bottom:calc(88px + var(--sb))}#stick{bottom:calc(66px + var(--sb))}#side{display:flex;align-items:center}#acts{grid-auto-flow:column}}
+@media(pointer:coarse){body:has(#msg:focus) :is(#stick,#side){visibility:hidden}}
 #say{display:flex;gap:7px;max-width:720px;width:100%;margin:auto}
 #msg{flex:1;height:46px;border-radius:14px;border:1px solid var(--line);background:rgba(30,16,52,.86);padding:0 14px;font-size:16px;-webkit-user-select:text;user-select:text}#msg::placeholder{color:rgba(255,244,228,.6)}
 #mic,#send{width:46px;height:46px;padding:0;display:grid;place-items:center;flex:none}#send{background:var(--cream);color:var(--solid)}

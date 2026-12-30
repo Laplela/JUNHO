@@ -73,7 +73,7 @@ function handle(m) {
   if (m.t === 'welcome') {
     const old = me; retry = 0; ice = m.iceServers; m.people.forEach(p => people.set(p.id, spawn(p)));
     if (old) { old.id = m.me.id; if (old.seat >= 0 && taken().has(old.seat)) goSeat(bestSeat()); push(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
-    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); toast('바닥을 누르면 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } if (micHelp) { micHelp = false; soundSheet(); }
+    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); toast('조이스틱으로 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } if (micHelp) { micHelp = false; soundSheet(); }
   } else if (m.t === 'enter') { people.set(m.p.id, spawn(m.p)); note(`${m.p.name} 님이 들어왔어요.`); }
   else if (m.t === 'exit') { const o = people.get(m.id); if (o) note(`${o.name} 님이 나갔어요.`); remove(m.id); }
   else if (m.t === 'state') {
@@ -93,12 +93,13 @@ const pose = () => ({ u: +me.u.toFixed(4), v: +me.v.toFixed(4), seat: me.seat, g
 voice.onmove = (id, m) => { const o = people.get(id), f = x => typeof x === 'number' && x >= 0 && x <= 1; if (o && m && f(m.u) && f(m.v) && Number.isInteger(m.seat) && m.seat >= -1 && m.seat < SEATN && m.go > 0) move(o, m); };
 setInterval(() => { if (!me || !dirty || performance.now() - pushT < 100) return; pushT = performance.now(); dirty = false; const { name, av, muted, prop } = me; tell({ t: 'state', p: { name, av, muted, prop, ...pose() } }); }, 50);
 // 내가 어디로 갈지 정한다
+let gait = 1; // 조이스틱을 살짝 밀면 천천히 걷는다
 function head(to, seat) {
-  me.go = (me.go || 0) + 1; me.seat = seat; me.there = false; me.way = world.route(me, to); let len = 0, q = me; for (const w of me.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } me.pace = running ? RUN : WALK; me.dur = Math.min(30, len / me.pace + .15); const e = me.way[me.way.length - 1] || me; [me.u, me.v] = world.uv(e.x, e.y); push(); voice.move(pose());
+  me.go = (me.go || 0) + 1; me.seat = seat; me.there = false; me.way = world.route(me, to); let len = 0, q = me; for (const w of me.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } me.pace = (running ? RUN : WALK) * gait; me.dur = Math.min(30, len / me.pace + .15); const e = me.way[me.way.length - 1] || me; [me.u, me.v] = world.uv(e.x, e.y); push(); voice.move(pose());
 }
 function leave(msg = '') {
   inside = false; const b = bus; bus = null; if (b) { b.onclose = null; b.close(); } voice.stop(); [...people.keys()].forEach(remove);
-  if (me) { wipe(me); me = null; } retry = 0; keys.clear(); log.length = 0;
+  if (me) { wipe(me); me = null; } retry = 0; keys.clear(); letGo(); log.length = 0;
   document.querySelectorAll('.in').forEach(x => { x.hidden = true; }); closeSheet(); $('join').hidden = false; $('go').disabled = $('goQuiet').disabled = false; $('err').textContent = msg;
 }
 addEventListener('pagehide', () => { if (bus?.readyState === 1) bus.close(); });
@@ -126,10 +127,19 @@ function doAct(k) {
   if (!me) return; if (EMOTES[k] || k === 'wish') { act(me, k); tell({ t: 'act', k }); }
   else if (PROPS.has(k)) { me.prop = me.prop === k ? '' : k; push(); if (me.prop && k !== 'mallow') { act(me, 'sip'); tell({ t: 'act', k: 'sip' }); } } drawActs();
 }
+const LINE = {
+  sit: '<path d="M6 11V7a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v4M3 12.500a2 2 0 0 1 4 0V15h10v-2.500a2 2 0 0 1 4 0V19H3zM6 19v2M18 19v2"/>', stand: '<circle cx="9" cy="5" r="2.3"/><path d="M9 9v6M9 15l-3 6M9 15l3 6M5 12l4-3 3.5 3M18.500 14V5M15.500 8l3-3 3 3"/>',
+  wave: '<path d="M8 13V6.500a1.500 1.500 0 0 1 3 0V11M11 10.500V4.500a1.500 1.500 0 0 1 3 0V11M14 11V6a1.500 1.500 0 0 1 3 0v8.500c0 4-2.300 6.500-5.800 6.500-2.700 0-4.200-1.300-5.400-3.600L4 13.800c-.7-1.500 1.300-2.500 2.300-1.200L8 14.800M19.500 3.500c1 .8 1.600 1.900 1.700 3.200"/>',
+  face: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.800 2.400 2.700 4 2.700s3-.9 4-2.700M9 9.300v.4M15 9.300v.4"/>', wish: '<path d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z"/>',
+  can: '<path d="M6 8h12l-1.500 13h-9zM5 8h14M12 8l1.500-5H17"/>', cup: '<path d="M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3.500v3M12.500 3.500v3"/>',
+  mallow: '<path d="M12 21c-3.500 0-6-2.300-6-5.500 0-4 4-5.500 4.500-10.500 3 1.500 4 4 3.800 6.300 1-.4 1.500-1.300 1.600-2.300 1.400 1.700 2.100 4 2.100 6.500 0 3.200-2.500 5.500-6 5.500z"/>', dance: '<circle cx="7" cy="18" r="2.700"/><circle cx="17" cy="16" r="2.700"/><path d="M9.700 18V6l10-2v12"/>',
+  log: '<path d="M4 5h16v11H11l-4.500 4v-4H4zM8 9h8M8 12h5"/>', fold: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M15 5l-7 7 7 7"/>' }, svg = i => `<svg viewBox="0 0 24 24" aria-hidden="true">${LINE[i]}</svg>`;
+function fold(shut) { $('side').classList.toggle('shut', shut); $('fold').innerHTML = svg(shut ? 'menu' : 'fold'); $('fold').title = shut ? '버튼 펼치기' : '버튼 숨기기'; $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !shut); store.set('shut', shut); }
+fold(!!store.get('shut')); $('fold').onclick = () => fold(!$('side').classList.contains('shut'));
 function drawActs() {
-  const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (t, f, on) => { const x = el('button', on ? 'on' : '', t); x.type = 'button'; x.onclick = f; b.append(x); };
-  add(me.seat >= 0 ? (world.seats[me.seat].sit ? '일어서기' : '무대에서 나오기') : '앉기', sitToggle, me.seat >= 0); add('인사', () => doAct('wave')); add('감정 표현', emoteSheet);
-  for (const [k, n] of ACTS[mapId] || []) add(PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('대화 기록', logSheet);
+  const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = svg(i); x.onclick = f; b.append(x); };
+  add(me.seat >= 0 ? 'stand' : 'sit', me.seat >= 0 ? (world.seats[me.seat].sit ? '일어서기' : '무대에서 나오기') : '앉기', sitToggle, me.seat >= 0); add('wave', '인사', () => doAct('wave')); add('face', '감정 표현', emoteSheet);
+  for (const [k, n] of ACTS[mapId] || []) add(k, PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('log', '대화 기록', logSheet);
 }
 
 
@@ -189,6 +199,7 @@ $('set').onclick = () => sheet('설정', b => { const sc = el('button', '', '소
   b.append(el('b', 'cap', '배경 소리')); const v = el('input'); v.type = 'range'; v.min = 0; v.max = 1; v.step = .05; v.value = sound.vol; v.setAttribute('aria-label', '배경 소리 크기'); v.oninput = () => { sound.volume(+v.value); store.set('vol', +v.value); }; b.append(v);
   b.append(el('b', 'cap', '내 모습')); const r = el('div', 'row'); PEOPLE.forEach(([k, n]) => { const x = el('button', 'pick' + (k === me.av ? ' on' : '')), i = el('img'); x.style.padding = 0; x.setAttribute('aria-label', n); i.src = face(k); i.alt = ''; i.style.cssText = 'width:62px;height:75px'; x.append(i); x.onclick = () => { if (me.av !== k) { me.av = k; store.set('av', k); dress(me); push(); } r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r);
   const seg = (title, opts, cur, f) => { b.append(el('b', 'cap', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); }; seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 2 : 0; resize(); focus(); });
+  seg('조이스틱', [[true, '보이기'], [false, '숨기기']], !pad.classList.contains('off'), padShow);
   const o = el('button', '', '방에서 나가기'); o.style.marginTop = '10px'; o.onclick = () => leave(); b.append(o);
 });
 let toastT; function toast(t, s = 3) { let d = $('toast'); if (!d) { d = el('div'); d.id = 'toast'; d.setAttribute('role', 'status'); d.style.cssText = 'position:fixed;left:50%;top:calc(70px + var(--st));transform:translateX(-50%);background:var(--cream);color:var(--solid);padding:9px 15px;border-radius:13px;font-weight:600;max-width:90vw;width:max-content;z-index:9;pointer-events:none'; document.body.append(d); } d.textContent = t; d.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => { d.hidden = true; }, s * 1000); }
@@ -202,7 +213,7 @@ const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh
 // 앉으면 같이 앉은 모임이 보이게 한다
 function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50; } want.z = base(); hold(want); }
 function follow(dt) {
-  if (me && !loose && me.way.length) { const hw = vw / 2 / cam.z * .36, hh = vh / 2 / cam.z * .3, dx = me.x - want.x, dy = me.y - 50 - want.y; if (Math.abs(dx) > hw) want.x = me.x - Math.sign(dx) * hw; if (Math.abs(dy) > hh) want.y = me.y - 50 - Math.sign(dy) * hh; }
+  if (me && !loose && me.way.length) { const hw = vw / 2 / cam.z * (vh > vw ? .2 : .36), hh = vh / 2 / cam.z * .3, dx = me.x - want.x, dy = me.y - 50 - want.y; if (Math.abs(dx) > hw) want.x = me.x - Math.sign(dx) * hw; if (Math.abs(dy) > hh) want.y = me.y - 50 - Math.sign(dy) * hh; }
   hold(want); const k = 1 - Math.exp(-7 * dt); cam.x += (want.x - cam.x) * k; cam.y += (want.y - cam.y) * k; cam.z += (want.z - cam.z) * k; hold(cam);
 }
 
@@ -225,16 +236,22 @@ function tap(X, Y) {
   const to = world.near(x, y); mark = to; loose = false; head(to, -1); drawActs();
 }
 addEventListener('keydown', e => { if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') return closeSheet(); if (!me || !$('sheet').hidden) return; if (DIR[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.key === 'Enter' && !e.target.matches('button')) { $('msg').focus(); e.preventDefault(); } else if (e.code === 'KeyE') sitToggle(); if (e.key === 'Shift') running = true; });
-addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Shift') running = false; }); addEventListener('blur', () => keys.clear());
+addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Shift') running = false; }); addEventListener('blur', () => { keys.clear(); letGo(); });
 
 /* ---------- 움직임 ---------- */
-let keyT = 0;
-function steer() { // 방향키: 조금 앞을 목적지로 계속 정한다
-  if (!keys.size || performance.now() - keyT < 110) return; keyT = performance.now(); let dx = 0, dy = 0; for (const k of keys) { dx += DIR[k][0]; dy += DIR[k][1]; } const l = Math.hypot(dx, dy); if (!l) return; const far = running ? 60 : 38, x = me.x + dx / l * far, y = me.y + dy / l * far * .8; const to = world.free(x, y) ? { x, y } : world.free(x, me.y) && dx ? { x, y: me.y } : world.free(me.x, y) && dy ? { x: me.x, y } : null; if (!to) return; const was = me.seat; mark = null; loose = false; head(to, -1); if (was >= 0) drawActs();
+let keyT = 0, stick = null, stickId = null; const pad = $('stick'), knob = pad.firstElementChild;
+function aim(e) { const r = pad.getBoundingClientRect(), R = r.width / 2 - 14; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * R}px,${y * R}px)`; stick = l > .18 ? [x, y] : null; if (!stick) halt(); }
+function halt() { if (!me || !me.way.length || gait === 1 && !stickId) return; const w = me.way[0], d = Math.hypot(w.x - me.x, w.y - me.y); if (me.seat < 0 && d > 9) head({ x: me.x + (w.x - me.x) / d * 8, y: me.y + (w.y - me.y) / d * 8 }, -1); }
+function letGo() { if (stickId === null) return; if (stick) { stick = null; halt(); } stickId = null; gait = 1; pad.classList.remove('on'); knob.style.transform = ''; }
+pad.addEventListener('pointerdown', e => { if (!me || stickId !== null) return; e.preventDefault(); document.activeElement?.blur?.(); pad.setPointerCapture(e.pointerId); stickId = e.pointerId; running = false; pad.classList.add('on'); aim(e); });
+pad.addEventListener('pointermove', e => { if (e.pointerId === stickId) aim(e); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(k, e => { if (e.pointerId === stickId) letGo(); });
+pad.addEventListener('contextmenu', e => e.preventDefault()); const padShow = on => { pad.classList.toggle('off', !on); store.set('pad', on); }; padShow(store.get('pad') ?? true);
+function steer() { // 조이스틱과 방향키: 조금 앞을 목적지로 계속 정한다
+  if (!keys.size && !stick || performance.now() - keyT < 110) return; keyT = performance.now(); let dx = 0, dy = 0; for (const k of keys) { dx += DIR[k][0]; dy += DIR[k][1]; } if (stick) [dx, dy] = stick; gait = stick ? .5 + .5 * Math.min(1, Math.hypot(dx, dy) * 1.15) : 1; const l = Math.hypot(dx, dy); if (!l) return; const far = running ? 60 : 38, a = Math.atan2(dy, dx); let to = null; for (const t of [0, .4, -.4, .8, -.8, 1.2, -1.2]) { const x = me.x + Math.cos(a + t) * far, y = me.y + Math.sin(a + t) * far * .8; if (world.free(x, y)) { to = { x, y }; break; } } if (!to) return; const was = me.seat; mark = null; loose = false; head(to, -1); if (was >= 0) drawActs();
 }
 function place(o, dt, now) {
   const s = o.seat >= 0 ? world.seats[o.seat] : null, ox = o.x, oyy = o.y; let left = 0, q = o; for (const w of o.way) { left += Math.hypot(w.x - q.x, w.y - q.y); q = w; }
-  if (o.way.length && o.sit < .4) { const top = keys.size && o === me ? o.pace : Math.min(o.pace || WALK, 45 + left * 5); o.vel = (o.vel || 0) + (top - (o.vel || 0)) * (1 - Math.exp(-14 * dt)); let step = o.vel * dt; while (step > 0 && o.way.length) { const w = o.way[0], d = Math.hypot(w.x - o.x, w.y - o.y); if (d <= step + .3) { o.x = w.x; o.y = w.y; step -= d; o.way.shift(); } else { o.x += (w.x - o.x) / d * step; o.y += (w.y - o.y) / d * step; step = 0; } } }
+  if (o.way.length && o.sit < .4) { const top = (keys.size || stick) && o === me ? o.pace : Math.min(o.pace || WALK, 45 + left * 5); o.vel = (o.vel || 0) + (top - (o.vel || 0)) * (1 - Math.exp(-14 * dt)); let step = o.vel * dt; while (step > 0 && o.way.length) { const w = o.way[0], d = Math.hypot(w.x - o.x, w.y - o.y); if (d <= step + .3) { o.x = w.x; o.y = w.y; step -= d; o.way.shift(); } else { o.x += (w.x - o.x) / d * step; o.y += (w.y - o.y) / d * step; step = 0; } } }
   else if (!o.way.length) o.vel = 0;
   if (!o.way.length && o === me && mark) mark = null; if (!o.way.length && s && !o.there) { o.there = true; o.last = o.seat; if (o === me && !loose) focus(); }
   const mv = Math.hypot(o.x - ox, o.y - oyy) / Math.max(dt, .001); if (mv > 8) o.dx = (o.x - ox) / Math.max(.01, Math.hypot(o.x - ox, o.y - oyy)); o.speed += (Math.min(mv, 260) / WALK - o.speed) * (1 - Math.exp(-15 * dt));
