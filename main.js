@@ -216,9 +216,10 @@ function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1
 function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(MW() - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(MH() - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
 const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh / 2, ux = x => (x - vw / 2) / cam.z + cam.x, uy = y => (y - vh / 2) / cam.z + cam.y;
 // 앉으면 같이 앉은 모임이 보이게 한다
-function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50; } want.z = base() * zoom; hold(want); }
+function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50 + lift(); } want.z = base() * zoom; hold(want); }
+const lift = () => vh <= 560 && vw >= 560 ? 42 / want.z : 0; // 가로로 눕힌 휴대폰에서는 아래 버튼에 가리지 않게 조금 위에 둔다
 // 내 시점: 걷는 동안 나를 화면 가운데 두고 천천히 부드럽게 따라간다. 손으로 끌어 둘러보는 동안에는 멈추고, 걸으면 돌아온다
-function center() { if (me.seat >= 0 && me.there) return focus(); want.x = me.x; want.y = me.y - 50; }
+function center() { if (me.seat >= 0 && me.there) return focus(); want.x = me.x; want.y = me.y - 50 + lift(); }
 function follow(dt) {
   if (me && !loose && !(me.seat >= 0 && me.there)) center();
   hold(want); const k = 1 - Math.exp(-3 * dt), kz = 1 - Math.exp(-5 * dt); cam.z += (want.z - cam.z) * kz; cam.x += (want.x - cam.x) * k; cam.y += (want.y - cam.y) * k; hold(cam);
@@ -235,7 +236,8 @@ cv.addEventListener('pointermove', e => {
 const up = e => { const d = drag; if (!touches.delete(e.pointerId)) return; drag = null; if (!touches.size && d && d.far <= 9 && e.type === 'pointerup') tap(e.clientX, e.clientY); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { e.preventDefault(); if (me) zoomTo(want.z * Math.exp(-e.deltaY * .0013)); }, { passive: false });
-const door = (x, y) => { const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])]; return L.find(d => Math.hypot(d[1] - x, (d[2] - 34 - y) * .8) < 40); };
+const far = () => Math.max(1, .85 / cam.z); // 축소해도 장소 이름은 읽을 만하게
+const door = (x, y) => { const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])]; return L.find(d => Math.hypot(d[1] - x, (d[2] - 34 * far() - y) * .8) < 40 * far()); };
 function tap(X, Y) {
   const x = ux(X), y = uy(Y), d = door(x, y); if (d) return goMap(d[0]);
   const who = [...people.values()].filter(o => Math.abs(o.dx0 - x) < 26 && y < o.dy0 + 5 && y > o.dy0 - 108).sort((a, b) => b.dy0 - a.dy0)[0]; if (who) return peopleSheet();
@@ -291,7 +293,7 @@ function icons(now) { // 말하는 중 > 감정 > 마이크 꺼짐
   }
 }
 function pins(now) {
-  const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); }
+  const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const k = far(); g.save(); g.translate(x, y); g.scale(k, k); g.translate(-x, -y); const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); g.restore(); }
 }
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
