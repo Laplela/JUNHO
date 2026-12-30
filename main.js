@@ -27,6 +27,13 @@ function spawn(p, mine) {
   const o = { ...p, way: [], x: 0, y: 0, dx: 0, sit: 0, speed: 0, talk: 0, spoke: -9, chatUntil: 0, emoteUntil: 0, moodUntil: 0, sipUntil: 0, hero: new Hero(p.av), pop: mine ? 0 : performance.now() };
   put(o); const t = o.tag = el('div', 'tag'); o.bEl = el('div', 'b'); o.bEl.hidden = true; t.append(o.bEl); o.nEl = el('div', 'n'); $('tags').append(o.nEl, t); if (mine) o.isMe = true; nameTag(o); return o;
 }
+// 입장: 마을회관 마루의 아무 곳에나 선다. 다른 사람과 겹치지 않는 곳을 고르고, 누르기 전에는 움직이지 않는다
+const apart = (a, b) => Math.max(Math.abs(a.x - b.x) / 48, Math.abs(a.y - b.y) / 118); // 1보다 작으면 몸이나 이름이 겹친다
+function hallSpot() {
+  const [l, t, r, b] = world.map.hall || [[400, 600], [512, 540], [624, 600], [512, 660]]; let best = null, far = -1;
+  for (let i = 0; i < 80; i++) { const a = Math.random(), c = Math.random(), x = l[0] + (t[0] - l[0]) * a + (b[0] - l[0]) * c, y = l[1] + (t[1] - l[1]) * a + (b[1] - l[1]) * c; if (!world.free(x, y)) continue; const d = Math.min(1.5, ...[...people.values()].map(o => apart(o, { x, y }))); if (d > far) { far = d; best = [x, y]; } } return world.uv(...(best || world.map.spawn));
+}
+function settle() { if ([...people.values()].some(o => apart(o, me) < 1)) { [me.u, me.v] = hallSpot(); put(me); me.go = (me.go || 0) + 1; me.dur = 0; push(); focus(); Object.assign(cam, want); } }
 // 지금 장소에서 있어야 할 곳에 바로 세운다(입장, 장소 바꾸기)
 function put(o) { if (!world.map) return; o.way = []; if (o.seat >= 0) { const s = world.seats[o.seat]; o.x = s.ax; o.y = s.ay; o.sit = 1; o.last = o.seat; o.there = true; } else { const p = world.at(o.u, o.v); o.x = p.x; o.y = p.y; o.sit = 0; o.there = false; } }
 const dress = o => o.hero.set(o.av);
@@ -48,7 +55,7 @@ $('join').onsubmit = async e => {
   sound.start(voice.wake()); sound.volume(store.get('vol') ?? .5); sound.play(mapId);
   if (!quiet && !await voice.openMic()) micHelp = true;
   await ready; if (!world.map) { $('err').textContent = '그림을 불러오지 못했어요. 새로고침해 주세요.'; $('go').disabled = $('goQuiet').disabled = false; return; }
-  [p.u, p.v] = world.uv(world.map.spawn[0] + (Math.random() - .5) * 60, world.map.spawn[1] + Math.random() * 20); inside = true; connect(p);
+  [p.u, p.v] = hallSpot(); inside = true; connect(p);
 };
 function connect(p) {
   const b = bus = window.roomBus = new RoomBus(room);
@@ -66,7 +73,7 @@ function handle(m) {
   if (m.t === 'welcome') {
     const old = me; retry = 0; ice = m.iceServers; m.people.forEach(p => people.set(p.id, spawn(p)));
     if (old) { old.id = m.me.id; if (old.seat >= 0 && taken().has(old.seat)) goSeat(bestSeat()); push(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
-    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); toast('빈자리를 누르면 가서 앉아요. 핀을 누르면 다른 장소로 가요.', 6); setTimeout(() => { if (me && me.seat < 0 && !me.way.length) goSeat(bestSeat()); }, 900); } if (micHelp) { micHelp = false; soundSheet(); }
+    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); toast('마을회관이에요. 바닥을 누르면 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } if (micHelp) { micHelp = false; soundSheet(); }
   } else if (m.t === 'enter') { people.set(m.p.id, spawn(m.p)); note(`${m.p.name} 님이 들어왔어요.`); }
   else if (m.t === 'exit') { const o = people.get(m.id); if (o) note(`${o.name} 님이 나갔어요.`); remove(m.id); }
   else if (m.t === 'state') {
@@ -77,7 +84,7 @@ function handle(m) {
 }
 // 어디로 가는지만 주고받고, 길은 각자 화면의 장소에 맞게 찾는다. 그래서 분수나 가구를 뚫지 않고 끊기지도 않는다
 function move(o, p) {
-  if (!(p.go > (o.go || 0))) return; o.go = p.go; const from = o.seat; o.u = p.u; o.v = p.v; o.seat = p.seat; o.there = false; const s = o.seat >= 0 ? world.seats[o.seat] : null, to = s ? { x: s.ax, y: s.ay } : world.at(o.u, o.v);
+  if (!(p.go > (o.go || 0))) return; o.go = p.go; const from = o.seat; o.u = p.u; o.v = p.v; o.seat = p.seat; o.there = false; if (!p.dur && p.seat < 0) return put(o); const s = o.seat >= 0 ? world.seats[o.seat] : null, to = s ? { x: s.ax, y: s.ay } : world.at(o.u, o.v);
   o.way = world.route(o, to); let len = 0, q = o; for (const w of o.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } o.pace = p.dur > 0 ? Math.min(RUN * 1.15, Math.max(p.dur < .5 ? 40 : 85, len / p.dur)) : WALK; if (from !== o.seat) drawActs();
   if (me && o.seat >= 0 && o.seat === me.seat && (o.id < me.id || me.there === false && o.there)) { toast('다른 분이 먼저 고른 자리라 옆자리로 갈게요.'); goSeat(bestSeat()); }
 }
@@ -161,7 +168,7 @@ let refreshLog = null;
 function sheet(title, fill) { refreshLog = null; $('sheetT').textContent = title; $('sheetB').replaceChildren(); fill($('sheetB')); $('sheet').hidden = false; }
 function closeSheet() { $('sheet').hidden = true; refreshLog = null; }
 $('sheetX').onclick = closeSheet; $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
-$('mapBtn').onclick = () => sheet('어디로 갈까요?', b => { b.append(el('p', '', '내 화면만 바뀌어요. 같이 있는 사람은 그대로예요.')); const g = el('div', 'grid'); MAPS.forEach(m => { const x = el('button', 'pick' + (m.id === mapId ? ' on' : '')), i = el('img'); x.style.padding = 0; i.src = `art/map_${m.id}_s.webp?v=st1`; i.alt = ''; x.append(i, el('span', '', m.name)); x.onclick = () => { closeSheet(); goMap(m.id); }; g.append(x); }); b.append(g); });
+$('mapBtn').onclick = () => sheet('어디로 갈까요?', b => { b.append(el('p', '', '내 화면만 바뀌어요. 같이 있는 사람은 그대로예요.')); const g = el('div', 'grid'); MAPS.forEach(m => { const x = el('button', 'pick' + (m.id === mapId ? ' on' : '')), i = el('img'); x.style.padding = 0; i.src = `art/map_${m.id}_s.webp?v=st3`; i.alt = ''; x.append(i, el('span', '', m.name)); x.onclick = () => { closeSheet(); goMap(m.id); }; g.append(x); }); b.append(g); });
 function emoteSheet() { sheet('감정 표현', b => { const g = el('div', 'emo'); for (const k in EMOTES) { const x = el('button'), i = el('img'); i.src = ICON[EMOTES[k][0]].src; i.alt = ''; x.append(i, el('span', '', EMOTES[k][2])); x.onclick = () => { closeSheet(); doAct(k); }; g.append(x); } b.append(g); }); }
 function logSheet() { sheet('대화 기록', b => { const d = el('div', 'log'); b.append(d); refreshLog = () => { d.replaceChildren(); if (!log.length) d.append(el('p', '', '아직 나눈 대화가 없어요. 이 기록은 나가면 사라져요.')); log.forEach(l => { const p = el('p', l.dm ? 'dm' : ''); p.append(el('time', '', l.at.toTimeString().slice(0, 5))); if (l.name) p.append(el('b', '', l.name + (l.dm ? ` → ${l.dm}` : ''))); p.append(l.text); d.append(p); }); b.scrollTop = b.scrollHeight; }; refreshLog(); }); }
 function peopleSheet() {
@@ -188,9 +195,9 @@ let toastT; function toast(t, s = 3) { let d = $('toast'); if (!d) { d = el('div
 
 /* ---------- 화면과 카메라 ---------- */
 const cv = $('c'), g = cv.getContext('2d', { alpha: false }), cam = { x: 512, y: 560, z: 1 }, want = { x: 512, y: 560, z: 1 }; let quality = store.get('q') || 'auto', vw = 1, vh = 1, dpr = 1, lvl = quality === 'low' ? 2 : 0, loose = false, mark = null;
-const least = () => Math.max(vw, vh) / SIZE, base = () => vh > vw ? least() * 1.06 : least();
+const MW = () => world.map?.w || SIZE, MH = () => world.map?.h || SIZE, least = () => Math.max(vw / MW(), vh / MH()), base = () => Math.max(least(), Math.max(vw, vh) / SIZE * (vh > vw ? 1.06 : 1));
 function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1][lvl], devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr; want.z = base(); hold(want); Object.assign(cam, want); }
-function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(SIZE - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(SIZE - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
+function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(MW() - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(MH() - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
 const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh / 2, ux = x => (x - vw / 2) / cam.z + cam.x, uy = y => (y - vh / 2) / cam.z + cam.y;
 // 앉으면 같이 앉은 모임이 보이게 한다
 function focus() { if (!me || !world.map) return; loose = false; if (me.seat >= 0) { const q = groupOf(me.seat).map(j => world.seats[j]); want.x = (q.reduce((a, s) => a + s.x, 0) / q.length + world.seats[me.seat].x) / 2; want.y = q.reduce((a, s) => a + s.y, 0) / q.length; } else { want.x = me.x; want.y = me.y - 50; } want.z = base(); hold(want); }
@@ -210,7 +217,7 @@ cv.addEventListener('pointermove', e => {
 const up = e => { const d = drag; if (!touches.delete(e.pointerId)) return; drag = null; pinch = 0; if (!touches.size && d && d.far <= 9 && e.type === 'pointerup') tap(e.clientX, e.clientY); };
 cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
 cv.addEventListener('wheel', e => { e.preventDefault(); if (me) { want.z *= Math.exp(-e.deltaY * .0013); loose = true; hold(want); } }, { passive: false });
-const door = (x, y) => { const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])]; return L.find(d => Math.hypot(d[1] - x, (d[2] - 34 - y) * .8) < 40); };
+const door = (x, y) => { const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛마을']] : [])]; return L.find(d => Math.hypot(d[1] - x, (d[2] - 34 - y) * .8) < 40); };
 function tap(X, Y) {
   const x = ux(X), y = uy(Y), d = door(x, y); if (d) return goMap(d[0]);
   const who = [...people.values()].filter(o => Math.abs(o.dx0 - x) < 26 && y < o.dy0 + 5 && y > o.dy0 - 108).sort((a, b) => b.dy0 - a.dy0)[0]; if (who) return peopleSheet();
@@ -260,11 +267,11 @@ function icons(now) { // 말하는 중 > 감정 > 마이크 꺼짐
   }
 }
 function pins(now) {
-  const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); }
+  const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛마을']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); }
 }
 function frame(t) {
   requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
-  if (me) { steer(); for (const o of all()) place(o, dt, now); } else { want.x = 512 + Math.sin(now * .15) * 60; want.y = 470; } follow(dt);
+  if (me) { steer(); for (const o of all()) place(o, dt, now); } else { want.x = 520 + Math.sin(now * .12) * 160; want.y = 470; } follow(dt);
   g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, (vw / 2 - cam.x * cam.z) * dpr, (vh / 2 - cam.y * cam.z) * dpr); g.fillStyle = '#150a28'; g.fillRect(ux(0), uy(0), vw / cam.z, vh / cam.z); world.under(g, now, low);
   if (mark) { const k = 1 + Math.sin(now * 6) * .1; g.strokeStyle = '#fff1dd'; g.lineWidth = 3; g.beginPath(); g.ellipse(mark.x, mark.y, 15 * k, 6.5 * k, 0, 0, 7); g.stroke(); }
   if (me) { const used = taken(); world.seats.forEach((s, i) => { if (used.has(i) || me.seat === i && me.there) return; const hot = me.seat === i, k = 1 + Math.sin(now * 3 + i) * .08; if (!s.sit || hot || me.seat < 0) { g.strokeStyle = hot ? '#ff8fb4' : 'rgba(255,241,221,.65)'; g.lineWidth = hot ? 3.4 : 2; g.beginPath(); g.ellipse(s.x, s.sit ? s.y - 19 : s.y, 15 * k, 6.5 * k, 0, 0, 7); if (!s.sit) g.stroke(); else s.dot = hot ? 2 : 1; } else s.dot = 0; }); }
