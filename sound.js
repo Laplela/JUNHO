@@ -9,16 +9,11 @@ export class Sound {
     this.id = id; if (!this.ac) return; this.timers.forEach(clearTimeout); this.timers = [];
     const old = this.bus, ac = this.ac; if (old) { old.gain.setTargetAtTime(0, ac.currentTime, .4); setTimeout(() => old.disconnect(), 2500); }
     this.bus = ac.createGain(); this.bus.gain.value = 0; this.bus.gain.setTargetAtTime(1, ac.currentTime + .1, .8); this.bus.connect(this.out);
-    ({ cafe: () => { this.air(500, .05); this.music('jazz', .5); this.every(5, 14, () => this.ping(2400 + Math.random() * 900, .02, .3)); },
-      park: () => { this.air(420, .14, .12); this.air(900, .05, .3); this.every(3, 9, () => this.bird()); this.music('soft', .22); },
-      class: () => { this.air(300, .05); this.every(5, 12, () => this.bird(.35)); this.once(1.2, () => this.bell()); },
-      office: () => { this.air(180, .16); this.every(9, 20, () => this.ping(1500, .012, .15)); this.music('jazz', .22); },
-      home: () => { this.air(220, .05); this.music('soft', .4); },
-      store: () => { this.air(160, .13); this.crickets(.35); this.every(14, 30, () => this.chime([1047, 784], .035)); },
-      roof: () => { this.air(260, .12, .1); this.music('soft', .6); },
-      beach: () => { this.waves(); this.every(5, 13, () => this.gull()); },
-      camp: () => { this.air(260, .06, .15); this.crackle(); this.crickets(.6); },
-      subway: () => { this.air(140, .42, 1.6); this.air(900, .035, 2.2); this.every(1.1, 1.25, () => this.clack()); },
+    ({ plaza: () => { this.air(1500, .05, .4); this.air(420, .07, .15); this.music('soft', .42); this.every(6, 15, () => this.chime([1568, 2093], .012)); },
+      cafe: () => { this.air(500, .05); this.music('jazz', .5); this.every(5, 14, () => this.ping(2400 + Math.random() * 900, .02, .3)); },
+      camp: () => { this.air(260, .06, .15); this.crackle(); this.crickets(.6); this.music('soft', .16); },
+      club: () => this.club(),
+      beach: () => { this.waves(); this.music('soft', .26); this.every(8, 18, () => this.gull()); },
     }[id] || (() => {}))();
   }
   once(s, f) { const bus = this.bus; this.timers.push(setTimeout(() => { if (bus === this.bus) f(); }, s * 1000)); }
@@ -47,4 +42,5 @@ export class Sound {
       for (let b = 0; b < (jazz ? 5 : 3); b++) if (Math.random() < .55) this.tone(N(c[1 + Math.random() * 4 | 0] + 12), b * bar / (jazz ? 6 : 3), .9, .02 * k, 'sine', .01); }
       this.once(bar, go); }; go();
   }
+  club() { const N = m => 440 * 2 ** ((m - 69) / 12), bass = [45, 45, 41, 43], b = .52; let i = 0; const go = () => { const k = bass[(i >> 3) % 4]; if (!document.hidden) { this.tone(120, 0, .2, .26, 'sine', .004, 42); this.onbeat?.(); this.hit(7600, b / 2, .05, .1, 'highpass'); if (i % 2) this.hit(1900, 0, .13, .12); this.tone(N(k), b / 2, b * .42, .1, 'triangle', .01); if (i % 4 === 0) [12, 15, 19].forEach(n => this.tone(N(k + n), 0, b * 3, .016, 'sawtooth', .05)); if (Math.random() < .6) this.tone(N(k + 24 + [0, 3, 7, 10][Math.random() * 4 | 0]), b / 2, .3, .02, 'square', .01); } i++; this.once(b, go); }; go(); }
 }

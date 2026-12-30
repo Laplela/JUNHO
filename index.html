@@ -3,18 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<title>말소리 마당</title>
-<meta name="description" content="카페, 한강, 교실, 캠핑장. 열 곳 중 원하는 배경에서 친구와 귀여운 인물로 소파에 앉아 말과 글로 대화하는 웹 공간.">
+<title>별빛마을</title>
+<meta name="description" content="해 질 무렵의 작은 마을. 광장, 카페, 캠핑장, 클럽, 해변에서 친구와 나란히 앉아 말과 글로 이야기해요.">
 <link rel="canonical" href="https://laplela.github.io/JUNHO/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
-<meta property="og:title" content="말소리 마당">
+<meta property="og:title" content="별빛마을">
 <meta property="og:description" content="원하는 배경에서 만나 이야기해요. 눌러서 바로 들어오세요.">
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=2d1">
-<script type="importmap">{"imports":{"./doll.js":"./doll.js?v=2d1","./room.js":"./room.js?v=2d1","./bus.js":"./bus.js?v=2d1","./voice.js":"./voice.js?v=2d1","./sound.js":"./sound.js?v=2d1"}}</script>
+<link rel="stylesheet" href="style.css?v=st1">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st1","./town.js":"./town.js?v=st1","./bus.js":"./bus.js?v=st1","./voice.js":"./voice.js?v=st1","./sound.js":"./sound.js?v=st1"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 방향키로 걷고, 끌어서 둘러보고, 두 손가락이나 휠로 확대합니다."></canvas>
@@ -22,7 +22,7 @@
 <div id="fade"></div>
 
 <header id="top" class="in" hidden>
-  <button id="mapBtn"><b id="mapName"></b><small>배경 바꾸기</small></button>
+  <button id="mapBtn"><b id="mapName"></b><small id="mapTag"></small></button>
   <span class="gap"></span>
   <button id="who" aria-label="참가자"></button>
   <button id="share">초대</button>
@@ -43,18 +43,17 @@
 
 <section id="sheet" hidden><div class="card"><div class="head"><h2 id="sheetT"></h2><button id="sheetX" aria-label="닫기">닫기</button></div><div id="sheetB"></div></div></section>
 
-<form id="join">
-  <h1>말소리 마당</h1>
-  <p>소파에 둘러앉아 편하게 이야기해요.</p>
+<form id="join" onsubmit="return false">
+  <h1>별빛마을</h1>
+  <p>별 분수 앞에서 만나 나란히 앉아 이야기해요.</p>
   <label for="name">이름</label>
   <input id="name" maxlength="12" autocomplete="nickname" placeholder="12자까지" required>
   <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
-  <fieldset><legend>내 배경 <small>나에게만 보이고 언제든 바꿀 수 있어요</small></legend><div id="maps0" class="row"></div></fieldset>
-  <button id="go">마이크 켜고 들어가기</button>
-  <button id="goQuiet" type="submit" value="quiet">마이크 없이 들어가기</button>
+  <button id="go" disabled>마을을 불러오는 중…</button>
+  <button id="goQuiet" disabled type="submit" value="quiet">마이크 없이 들어가기</button>
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=2d1"></script>
+<script type="module" src="main.js?v=st1"></script>
 </body>
 </html>

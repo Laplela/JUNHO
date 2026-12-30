@@ -15,7 +15,7 @@ export class RoomBus {
     this.start(room).catch(() => this.fail());
   }
   async start(room) {
-    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('malsori-madang/v3/' + room)));
+    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('starlight-town/v4/' + room)));
     this.key = await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     this.topic = 'malsori/' + [...raw.slice(32, 48)].map(b => b.toString(16).padStart(2, '0')).join('');
     const will = await this.seal({ t: 'lost', from: this.id, n: -1 });
@@ -72,7 +72,7 @@ export class RoomBus {
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
     const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
-    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 2), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 16, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, ts: n(p.ts, 0, 1e12) };
+    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 8), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 11, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, go: n(p.go, 0, 1e9), dur: n(p.dur, 0, 30), ts: n(p.ts, 0, 1e12) };
     if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
     return o;
   }
