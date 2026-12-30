@@ -1,6 +1,6 @@
 // 브라우저끼리 직접 잇는 음성(WebRTC). 가까울수록 크게 들리고, 멀면 전송을 멈춘다.
 // 통신망이 직접 연결을 막으면 암호화한 소리를 중계 서버로 보낸다(relay).
-export const HEAR = 7, FULL = 2.4;
+export const HEAR = 7.4, FULL = 3;
 const DROP = 11;
 // 4비트 압축(IMA ADPCM). 어느 휴대폰에서나 같은 코드로 돈다. 묶음마다 시작값을 담아 하나를 잃어도 이어진다
 const STEP = [7]; while (STEP.length < 89) STEP.push(Math.min(32767, Math.max(STEP.at(-1) + 1, Math.floor(STEP.at(-1) * 1.1)))); const TURN = [-1, -1, -1, -1, 2, 4, 6, 8];

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>말소리 마당</title>
-<meta name="description" content="카페, 한강, 교실, 캠핑장. 열 곳 중 원하는 배경에서 친구와 3D 인물로 만나 말과 글로 대화하는 웹 공간.">
+<meta name="description" content="카페, 한강, 교실, 캠핑장. 열 곳 중 원하는 배경에서 친구와 귀여운 인물로 소파에 앉아 말과 글로 대화하는 웹 공간.">
 <link rel="canonical" href="https://laplela.github.io/JUNHO/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
@@ -13,11 +13,11 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=1230f">
-<script type="importmap">{"imports":{"three":"./lib/three.module.min.js","./world.js":"./world.js?v=1230f","./maps.js":"./maps.js?v=1230f","./avatar.js":"./avatar.js?v=1230f","./bus.js":"./bus.js?v=1230f","./voice.js":"./voice.js?v=1230f","./sound.js":"./sound.js?v=1230f","./lib/GLTFLoader.js":"./lib/GLTFLoader.js?v=1230f","./lib/SkeletonUtils.js":"./lib/SkeletonUtils.js?v=1230f","./lib/BufferGeometryUtils.js":"./lib/BufferGeometryUtils.js?v=1230f"}}</script>
+<link rel="stylesheet" href="style.css?v=2d1">
+<script type="importmap">{"imports":{"./doll.js":"./doll.js?v=2d1","./room.js":"./room.js?v=2d1","./bus.js":"./bus.js?v=2d1","./voice.js":"./voice.js?v=2d1","./sound.js":"./sound.js?v=2d1"}}</script>
 </head>
 <body>
-<canvas id="c" aria-label="3D 공간. 바닥을 누르거나 방향키로 걷고, 끌어서 둘러보고, 두 손가락이나 휠로 확대합니다."></canvas>
+<canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 방향키로 걷고, 끌어서 둘러보고, 두 손가락이나 휠로 확대합니다."></canvas>
 <div id="tags" aria-hidden="true"></div>
 <div id="fade"></div>
 
@@ -29,7 +29,6 @@
   <button id="set" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>
 </header>
 
-<div id="stick" class="in" hidden aria-hidden="true"><i></i></div>
 
 <footer id="bar" class="in" hidden>
   <p id="near" role="status"></p>
@@ -46,7 +45,7 @@
 
 <form id="join">
   <h1>말소리 마당</h1>
-  <p>원하는 배경에서 만나 이야기해요.</p>
+  <p>소파에 둘러앉아 편하게 이야기해요.</p>
   <label for="name">이름</label>
   <input id="name" maxlength="12" autocomplete="nickname" placeholder="12자까지" required>
   <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
@@ -56,6 +55,6 @@
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=1230f"></script>
+<script type="module" src="main.js?v=2d1"></script>
 </body>
 </html>
