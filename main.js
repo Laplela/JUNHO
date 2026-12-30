@@ -40,7 +40,7 @@ const all = () => me ? [me, ...people.values()] : [];
 const pick = (name, v, src, label, on) => { const l = el('label', 'pick'), i = el('input'), im = el('img'); i.type = 'radio'; i.name = name; i.value = v; i.checked = on; i.setAttribute('aria-label', label); im.src = src; im.alt = ''; l.append(i, im, el('span', '', label)); return l; };
 const face = k => `art/${k}_s.webp?v=st1`, av0 = PEOPLE.some(p => p[0] === store.get('av')) ? store.get('av') : PEOPLE[Math.random() * PEOPLE.length | 0][0];
 PEOPLE.forEach(([k, n]) => $('avs').append(pick('av', k, face(k), n, k === av0)));
-$('name').value = store.get('name') || '';
+$('name').value ||= store.get('name') || ''; // 불러오는 사이에 적은 이름은 지우지 않는다
 $('join').onsubmit = async e => {
   e.preventDefault(); const quiet = e.submitter?.value === 'quiet', f = $('join').elements;
   $('err').textContent = ''; $('go').disabled = $('goQuiet').disabled = true;
