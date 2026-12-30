@@ -47,7 +47,7 @@ function dress(o) {
   a.ready.then(() => { if (o.body === a) { world.r.compileAsync?.(a.root, world.cam, world.scene).catch(() => {}); o.placed = false; a.hold(makeProp(o.prop)); } }).catch(() => toast('인물을 불러오지 못했어요. 새로고침해 주세요.'));
 }
 function nameTag(o) { o.nEl.textContent = o.name + (o === me ? ' (나)' : ''); o.nEl.className = 'n' + (o.muted ? ' mute' : '') + (o.talk > .15 ? ' on' : ''); }
-function remove(id) { const o = people.get(id); if (!o) return; voice.close(id); o.body.dispose(); o.blob.removeFromParent(); o.tag.remove(); people.delete(id); if (dm === id) setDm(null); }
+function remove(id) { const o = people.get(id); if (!o) return; voice.forget(id); o.body.dispose(); o.blob.removeFromParent(); o.tag.remove(); people.delete(id); if (dm === id) setDm(null); }
 const mpos = o => { const [u, v] = o.seat >= 0 ? SEAT_UV[o.seat] : [o.ru, o.rv]; return [u * ROOM_W, v * ROOM_D]; };
 const dist = (a, b) => { const p = mpos(a), q = mpos(b); return Math.hypot(p[0] - q[0], p[1] - q[1]); };
 const all = () => me ? [me, ...people.values()] : [];
@@ -64,11 +64,12 @@ $('join').onsubmit = async e => {
   $('err').textContent = ''; $('go').disabled = $('goQuiet').disabled = true;
   const p = { name: $('name').value.trim(), av: f.av.value }; store.set('name', p.name); store.set('av', p.av);
   sound.start(voice.wake()); sound.volume(store.get('vol') ?? .5); sound.play(mapId);
-  if (!quiet && !await voice.openMic()) toast('마이크를 쓸 수 없어 듣기와 채팅만 됩니다.');
+  if (!quiet && !await voice.openMic()) micHelp = true;
   inside = true; connect(p);
 };
 function connect(p) {
   const b = bus = window.roomBus = new RoomBus(room);
+  b.onair = (id, d) => { if (!blocked.has(id)) voice.hearAir(id, d); };
   b.onopen = () => b.send(JSON.stringify({ t: 'join', ...p, muted: !voice.mic || voice.muted }));
   b.onmessage = ev => { const m = JSON.parse(ev.data); if (m.t === 'full') leave(`방이 가득 찼어요. 최대 ${m.max}명까지 들어올 수 있어요.`); else handle(m); };
   b.onclose = () => {
@@ -84,7 +85,7 @@ function handle(m) {
     if (old) { old.id = m.me.id; old.seat = -1; push(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
     if (!old) { let best = null, far = -1; for (const v of [.62, .45, .78, .3]) for (const u of [.5, .3, .7, .12, .88]) { const d = Math.min(2, ...m.people.map(p => { const [a, b] = p.seat >= 0 ? SEAT_UV[p.seat] : [p.u, p.v]; return Math.hypot((a - u) * ROOM_W, (b - v) * ROOM_D); })); if (d > far + .01) { far = d; best = [u, v]; } } [me.u, me.v] = best; push(); }
     m.people.forEach(p => { people.set(p.id, spawn(p)); chalk(p); });
-    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); if (!old) { drawActs(); toast('바닥을 누르면 걸어가요. 끌면 둘러보고, 두 손가락으로 확대해요.', 5); } syncMic(); setDm(null);
+    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); if (!old) { drawActs(); toast('바닥을 누르면 걸어가요. 끌면 둘러보고, 두 손가락으로 확대해요.', 5); } syncMic(); setDm(null); if (micHelp) { micHelp = false; soundSheet(); }
   } else if (m.t === 'enter') { people.set(m.p.id, spawn(m.p)); chalk(m.p); note(`${m.p.name} 님이 들어왔어요.`); }
   else if (m.t === 'exit') { const o = people.get(m.id); if (o) note(`${o.name} 님이 나갔어요.`); remove(m.id); }
   else if (m.t === 'state') {
@@ -189,8 +190,21 @@ $('say').onsubmit = e => { e.preventDefault(); const t = $('msg').value.trim(); 
 function setDm(id) { dm = id && people.has(id) ? id : null; $('to').textContent = dm ? '1:1 ' + people.get(dm).name : '전체'; $('to').className = dm ? 'dm' : ''; $('msg').placeholder = dm ? `${people.get(dm).name} 님에게만` : '메시지'; }
 $('to').onclick = () => { if (dm) return setDm(null); if (!people.size) return toast('아직 혼자예요. 초대 링크를 보내 보세요.'); peopleSheet(); };
 function syncMic() { const m = $('mic'), on = voice.mic && !voice.muted; m.className = voice.mic ? (on ? '' : 'off') : 'none'; m.setAttribute('aria-label', on ? '마이크 켜짐. 누르면 꺼져요' : '마이크 꺼짐. 누르면 켜져요'); m.innerHTML = `<svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>${on ? '' : '<path d="M4 4l16 16"/>'}</svg>`; if (me && me.muted !== !on) { me.muted = !on; nameTag(me); push(); } }
-voice.onmic = syncMic;
-$('mic').onclick = async () => { voice.wake(); if (!voice.mic) { if (!await voice.openMic()) toast('브라우저 설정에서 이 사이트의 마이크를 허용해 주세요.'); } else voice.setMuted(!voice.muted); syncMic(); };
+voice.onmic = syncMic; voice.onair = b => { if (bus?.readyState === 1) bus.air(b); };
+let micHelp = false; const links = new Map();
+// 카카오톡, 네이버, 인스타그램 같은 앱 안의 브라우저는 마이크를 막는 일이 많다
+const inApp = /KAKAOTALK|NAVER\(|Instagram|FBAN|FBAV|\bLine\//i.test(navigator.userAgent), ios = /iPhone|iPad/.test(navigator.userAgent);
+function outside() { const u = location.href; if (/KAKAOTALK/i.test(navigator.userAgent)) location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(u); else if (/Android/.test(navigator.userAgent)) location.href = `intent://${u.replace(/^https?:\/\//, '')}#Intent;scheme=https;package=com.android.chrome;end`; else navigator.clipboard?.writeText(u).then(() => toast('주소를 복사했어요. 사파리에 붙여 넣어 열어 주세요.', 5)); }
+if (inApp) { const d = el('p', 'app', '지금은 앱 안에서 열려 있어 마이크가 안 될 수 있어요. '), b = el('button', '', ios ? '사파리로 열기' : '크롬으로 열기'); b.type = 'button'; b.onclick = outside; d.append(b); $('go').before(d); }
+const WHY = { NotAllowedError: ios ? '마이크가 허용되지 않았어요. 주소창의 메뉴에서 웹사이트 설정, 마이크, 허용을 차례로 누른 뒤 새로고침해 주세요.' : '마이크가 허용되지 않았어요. 주소창 왼쪽 아이콘에서 권한, 마이크, 허용을 차례로 누른 뒤 새로고침해 주세요.', NotFoundError: '이 기기에서 마이크를 찾지 못했어요.', NotReadableError: '다른 앱이나 통화가 마이크를 쓰고 있어요. 끝낸 뒤 다시 켜 주세요.', none: '이 브라우저는 마이크를 지원하지 않아요. 크롬이나 사파리로 열어 주세요.' };
+function soundSheet() { sheet('소리 점검', b => {
+  const row = (n, ...x) => { const r = el('div', 'li'), t = el('span'); r.append(el('b', '', n), t, ...x); b.append(r); return t; }, bar = el('i', 'bar'), fill = el('i'); bar.append(fill);
+  const mb = el('button', '', '마이크 켜기'), sb = el('button', '', '소리 들어보기'); mb.onclick = async () => { voice.wake(); if (voice.mic) voice.setMuted(!voice.muted); else await voice.openMic(); syncMic(); }; sb.onclick = () => { const ac = voice.wake(), t = ac.currentTime + .05; [523, 659, 784].forEach((f, i) => { const o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = f; g.gain.setValueAtTime(0, t + i * .22); g.gain.linearRampToValueAtTime(.25, t + i * .22 + .02); g.gain.exponentialRampToValueAtTime(.001, t + i * .22 + .4); o.connect(g).connect(ac.destination); o.start(t + i * .22); o.stop(t + i * .22 + .45); }); };
+  const m = row('내 마이크', bar, mb), s = row('내 스피커', sb), help = el('p', 'hint'), box = el('div'); b.append(help, box); let top = 0;
+  const tick = () => { if ($('sheet').hidden || !b.contains(box)) return clearInterval(iv); const on = voice.mic && !voice.muted, lv = on ? Math.min(1, voice.level() * 9) : 0; top = Math.max(lv, top * .8); fill.style.width = top * 100 + '%'; m.textContent = on ? '켜짐' : voice.mic ? '꺼짐' : '사용 못 함'; mb.textContent = on ? '끄기' : '켜기'; s.textContent = voice.ac?.state === 'running' ? '켜짐' : '멈춤';
+    help.textContent = !voice.mic && voice.why ? WHY[voice.why] || '마이크를 켜지 못했어요. 다른 브라우저로 열어 주세요.' : on ? '말할 때 막대가 움직이면 마이크는 정상이에요.' : '마이크를 켜야 상대가 내 목소리를 들을 수 있어요.';
+    box.replaceChildren(...(people.size ? [...people.values()].map(o => { const r = el('div', 'li'), l = links.get(o.id); r.append(el('b', '', o.name), el('span', '', o.muted ? '상대 마이크가 꺼져 있음' : !l?.hear ? '멀리 있음. 가까이 가면 들려요' : l.via === 'direct' ? '들을 수 있음 (직접 연결)' : '들을 수 있음 (중계 연결)')); return r; }) : [el('p', 'hint', '아직 다른 참가자가 없어요.')])); }; const iv = setInterval(tick, 120); setTimeout(tick); }); }
+$('mic').onclick = async () => { voice.wake(); if (!voice.mic) { if (!await voice.openMic()) soundSheet(); } else voice.setMuted(!voice.muted); syncMic(); };
 
 /* ---------- 시트 ---------- */
 let refreshLog = null;
@@ -211,11 +225,11 @@ function peopleSheet() {
     if (!people.size) b.append(el('p', '', '아직 혼자예요. 초대 링크를 보내 보세요.'));
   });
 }
-function block(o, on) { if (on) { blocked.add(o.id); voice.close(o.id); o.bEl.hidden = o.eEl.hidden = true; if (dm === o.id) setDm(null); } else blocked.delete(o.id); }
+function block(o, on) { if (on) { blocked.add(o.id); voice.forget(o.id); o.bEl.hidden = o.eEl.hidden = true; if (dm === o.id) setDm(null); } else blocked.delete(o.id); }
 $('who').onclick = peopleSheet;
 $('share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${room}`; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: '말소리 마당', url }); await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요.'); } catch (e) { if (e.name !== 'AbortError') sheet('초대 링크', b => { const p = el('p', '', url); p.style.cssText = 'user-select:all;-webkit-user-select:all;overflow-wrap:anywhere'; b.append(p); }); } };
 let quality = store.get('q') || 'auto';
-$('set').onclick = () => sheet('설정', b => {
+$('set').onclick = () => sheet('설정', b => { const sc = el('button', '', '소리 점검'); sc.onclick = soundSheet; b.append(sc);
   const seg = (title, opts, cur, f) => { b.append(el('b', '', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); };
   seg('시간대', Object.entries(TIMES).map(([k, v]) => [k, v[0]]), world.time, k => world.setTime(k));
   seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 3 : k === 'high' ? 0 : lvl; applyQ(); });
@@ -336,11 +350,12 @@ function frame(t) {
   drawScreens(now, dt); moveParts(now); world.frame(dt); if (me) tags(now);
 }
 setInterval(() => { // 음성 거리와 안내. 화면이 가려져도 돈다
-  if (!me) return; const on = [], wait = []; const mp = mpos(me);
-  for (const o of people.values()) { const r = voice.tune(o, dist(me, o), (mpos(o)[0] - mp[0]) / HEAR, me.id, ice, blocked.has(o.id)); if (r.hear) (r.ok ? on : wait).push(o.name); }
+  if (!me) return; const on = [], wait = []; let ask = false, talk = false; const mp = mpos(me);
+  for (const o of people.values()) { const r = voice.tune(o, dist(me, o), (mpos(o)[0] - mp[0]) / HEAR, me.id, ice, blocked.has(o.id)); links.set(o.id, r); ask ||= r.ask; talk ||= voice.levelOf(o.id) > .02; if (r.hear) (o.muted ? wait : on).push(o.name); }
+  voice.relay = ask; sound.duck(talk); { const lv = voice.mic && !voice.muted ? Math.min(1, voice.level() * 9) : 0; $('mic').style.boxShadow = lv > .12 ? `0 0 0 ${(2 + lv * 6).toFixed(1)}px rgba(255,243,224,.75)` : ''; }
   $('who').textContent = `${people.size + 1}명`; if (bus?.readyState !== 1) return;
-  const who = a => a.length > 3 ? `${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명과` : `${a.join(', ')} 님과`; const t = on.length ? `${who(on)} 목소리가 이어져 있어요` : wait.length ? `${who(wait)} 음성 연결 중…` : people.size ? '가까이 가면 목소리가 들려요' : '초대 링크를 보내 친구를 불러 보세요'; if ($('near').textContent !== t) $('near').textContent = t;
+  const who = a => a.length > 3 ? `${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명과` : `${a.join(', ')} 님과`; const t = on.length ? (voice.mic && !voice.muted ? `${who(on)} 이야기할 수 있어요` : `${on[0]} 님이 들려요. 내 마이크는 꺼져 있어요`) : wait.length ? `${wait[0]} 님 마이크가 꺼져 있어요` : people.size ? '가까이 가면 목소리가 들려요' : '초대 링크를 보내 친구를 불러 보세요'; if ($('near').textContent !== t) $('near').textContent = t;
 }, 200);
-document.addEventListener('visibilitychange', () => { if (!document.hidden && inside) voice.ac?.resume(); }); addEventListener('pointerdown', () => { if (inside && voice.ac && voice.ac.state !== 'running') voice.ac.resume(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && inside) voice.ac?.resume(); }); for (const ev of ['pointerdown', 'touchend', 'click']) addEventListener(ev, () => { if (inside && voice.ac && voice.ac.state !== 'running') voice.ac.resume(); }); // iPhone은 손을 뗄 때만 소리를 다시 켤 수 있다
 goMap(mapId); requestAnimationFrame(frame);
 window.madang = { world, people, voice, act: doAct, sit: sitToggle, goMap, get me() { return me; }, get lvl() { return lvl; }, get mapId() { return mapId; } }; // 점검용

@@ -3,6 +3,7 @@ export class Sound {
   constructor() { this.vol = .5; this.timers = []; }
   start(ac) { if (this.ac) return; this.ac = ac; this.out = ac.createGain(); this.out.gain.value = this.vol * .5; this.out.connect(ac.destination);
     const b = this.noise = ac.createBuffer(1, ac.sampleRate * 4, ac.sampleRate), d = b.getChannelData(0); let l = 0; for (let i = 0; i < d.length; i++) { const w = Math.random() * 2 - 1; l = (l + .02 * w) / 1.02; d[i] = l * 2.6 + w * .12; } }
+  duck(on) { if (this.low === on) return; this.low = on; this.out?.gain.setTargetAtTime(this.vol * .5 * (on ? .3 : 1), this.ac.currentTime, on ? .15 : .6); } // 누가 말하면 배경 소리를 줄인다
   volume(v) { this.vol = v; this.out?.gain.setTargetAtTime(v * .5, this.ac.currentTime, .1); }
   play(id) {
     this.id = id; if (!this.ac) return; this.timers.forEach(clearTimeout); this.timers = [];

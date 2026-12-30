@@ -1,5 +1,5 @@
 // 서버 대신 공개 MQTT 중개 서버로 같은 방 사람끼리 신호를 주고받는다.
-// 내용은 방 코드에서 만든 키로 암호화한다. 음성은 이 경로를 지나지 않는다.
+// 내용은 방 코드에서 만든 키로 암호화한다. 음성은 직접 연결이 막힌 사람에게만 이 경로로 보낸다(역시 암호화).
 // WebSocket과 같은 모양(readyState, send, close, onopen/onmessage/onclose)이라 화면 코드는 그대로 쓴다.
 const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
@@ -26,7 +26,7 @@ export class RoomBus {
         will: { topic: this.topic + '/all', payload: will, qos: 0, retain: false },
       });
       this.clients.push(c);
-      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/' + this.id], err => {
+      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/air', this.topic + '/' + this.id], err => {
         if (err || this.readyState === 3) return;
         c.ready = true;
         if (this.readyState === 0) { this.readyState = 1; this.onopen && this.onopen(); }
@@ -34,7 +34,8 @@ export class RoomBus {
       }));
       c.on('close', () => { c.ready = false; if (this.readyState === 1 && !this.clients.some(x => x.ready)) this.fail(); });
       c.on('error', () => {});
-      c.on('message', (_, data) => {
+      c.on('message', (topic, data) => {
+        if (topic.endsWith('/air')) { this.hear(data).catch(() => {}); return; }
         this.in = this.in.then(async () => this.receive(await this.open(data))).catch(() => {});
       });
     }
@@ -58,6 +59,16 @@ export class RoomBus {
     }).catch(() => {});
     return this.out;
   }
+  // 소리 묶음: 보낸 사람 8바이트 + 번호 4바이트 + 압축한 소리, 통째로 암호화
+  async air(b) {
+    const u = new Uint8Array(12 + b.length); for (let i = 0; i < 8; i++) u[i] = parseInt(this.id.substr(i * 2, 2), 16); new DataView(u.buffer).setUint32(8, this.airN = (this.airN || 0) + 1); u.set(b, 12);
+    const iv = crypto.getRandomValues(new Uint8Array(12)), e = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, u)), all = new Uint8Array(12 + e.length); all.set(iv); all.set(e, 12);
+    const data = window.mqtt.Buffer ? window.mqtt.Buffer.from(all) : all; for (const c of this.clients) if (c.ready) c.publish(this.topic + '/air', data, { qos: 0 });
+  }
+  async hear(data) {
+    const d = new Uint8Array(data), u = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: d.slice(0, 12) }, this.key, d.slice(12))), id = [...u.slice(0, 8)].map(b => b.toString(16).padStart(2, '0')).join(''), n = new DataView(u.buffer).getUint32(8), k = this.people.get(id);
+    if (!k || id === this.id || n <= (k.airN || 0)) return; k.airN = n; this.onair?.(id, u.slice(12));
+  }
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
     const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
@@ -78,7 +89,7 @@ export class RoomBus {
     if (m.t === 'knock') { if (this.joined) this.post(id, { t: 'here', p: this.me }); return; }
     if (m.p) {
       const p = this.clean(m.p, id);
-      this.people.set(id, { p, at: Date.now() });
+      this.people.set(id, { ...known, p, at: Date.now() });
       if (this.joined) {
         if (!known) this.emit({ t: 'enter', p });
         else this.emit({ t: 'state', p });
