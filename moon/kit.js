@@ -21,10 +21,16 @@ export function makeMats() {
   m.road = L({ map: tex(256, 256, (g, w, h) => { g.fillStyle = '#8d8f95'; g.fillRect(0, 0, w, h); speck(g, w, h, 9000, .16, rng(2), 1.5); }) }); m.road.k = .2;
   m.rock = L({ map: tex(256, 256, (g, w, h) => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / w, v = y / h, f = (a, b) => fbm(a * 7, b * 7), n = lerp(lerp(f(u, v), f(u - 1, v), u), lerp(f(u, v - 1), f(u - 1, v - 1), u), v), c = 130 + n * 150, i = (y * w + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = c; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }) }); m.rock.k = .16;
   for (const k of ['road', 'rock', 'wood', 'stone', 'roof', 'plaster']) m[k].color.setScalar({ road: 1.7, rock: 1.5, wood: 1.35, stone: 1.25, roof: 1.5, plaster: 1.12 }[k]);
-  m.shop = L({ map: windows(), vertexColors: true }); m.shop.k = 0;
+  // 빛을 받으면 골과 이음매가 드러나게 한다
+  for (const [k, v] of [['road', 1.1], ['rock', 5], ['wood', 1.6], ['stone', 2.6], ['roof', 4], ['plaster', 1.2]]) { m[k].bumpMap = m[k].map; m[k].bumpScale = v; }
+  const soft = (f, w = 128, h = 128) => tex(w, h, f, { clamp: true }), glow = c => new T.SpriteMaterial({ map: soft((g, w) => { const q = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2); q.addColorStop(0, '#fff'); q.addColorStop(.16, 'rgba(255,255,255,.75)'); q.addColorStop(.45, 'rgba(255,255,255,.16)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, w); }), color: c, blending: T.AdditiveBlending, transparent: true, depthWrite: false, fog: false });
+  m.glowA = glow('#ff9a1c'); m.glowW = glow('#fff0cc'); m.glowR = glow('#ff3a2a');
+  const pool = (c, o) => new T.MeshBasicMaterial({ map: soft((g, w, h) => { const q = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, w / 2); q.addColorStop(0, 'rgba(255,255,255,1)'); q.addColorStop(.5, 'rgba(255,255,255,.4)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, w, h); }), color: c, opacity: o, blending: T.AdditiveBlending, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+  m.poolA = pool('#ff8a10', .5); m.poolW = pool('#ffe9b8', .32); m.poolL = pool('#ffcf86', .5); m.shade = pool('#000', .62); m.shade.blending = T.NormalBlending; m.shade.color.set('#0c1418');
+  m.shop = L({ map: windows(), vertexColors: true }); m.shop.emissiveMap = m.shop.map; m.shop.emissive.set('#000'); m.shop.k = 0;
   m.glass = new T.MeshStandardMaterial({ color: '#bfe3ee', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: T.DoubleSide });
   m.gold = new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .75 }); m.metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .5 });
-  m.paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .12, side: T.DoubleSide }); m.lit = new T.MeshBasicMaterial({ vertexColors: true });
+  m.paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: .2, metalness: .18, envMapIntensity: 1.35, side: T.DoubleSide }); m.lit = new T.MeshBasicMaterial({ vertexColors: true });
   const wind = m.wind = { value: 0 }, leafy = map => { const a = new T.MeshLambertMaterial({ map, vertexColors: true, alphaTest: .42, side: T.DoubleSide, color: new T.Color(1.62, 1.55, 1.6) }); a.onBeforeCompile = s => { s.uniforms.uT = wind; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef USE_INSTANCING
  float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.23;

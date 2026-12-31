@@ -1,12 +1,14 @@
 // 서버 대신 공개 MQTT 중개 서버로 같은 방 사람끼리 신호를 주고받는다.
 // 내용은 방 코드에서 만든 키로 암호화한다. 음성은 직접 연결이 막힌 사람에게만 이 경로로 보낸다(역시 암호화).
 // WebSocket과 같은 모양(readyState, send, close, onopen/onmessage/onclose)이라 화면 코드는 그대로 쓴다.
-const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
+import { checkCard, checkCfg, allowed, rawKey, doorKey, locked } from './room.js';
+export const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
 const MAX_PEOPLE = 12, BEAT = 5000, GONE = 45000;
 
 export class RoomBus {
-  constructor(room) {
+  constructor(room, o = {}) { // o: 내 열쇠 me, 방 열쇠 raw, 방 설정 cfg, 초대권 tick, 전에 들어온 적 있음 ok
+    this.room = room; this.o = o; this.cfg = o.cfg || null; this.uids = new Map();
     this.readyState = 0;
     this.id = [...crypto.getRandomValues(new Uint8Array(8))].map(b => b.toString(16).padStart(2, '0')).join('');
     this.seq = 0; this.out = Promise.resolve(); this.in = Promise.resolve();
@@ -15,9 +17,11 @@ export class RoomBus {
     this.start(room).catch(() => this.fail());
   }
   async start(room) {
-    const raw = new Uint8Array(await crypto.subtle.digest('SHA-512', new TextEncoder().encode('starlight-town/v6/' + room)));
+    const raw = this.o.raw || await rawKey(room);
     this.key = await crypto.subtle.importKey('raw', raw.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']);
     this.topic = 'malsori/' + [...raw.slice(32, 48)].map(b => b.toString(16).padStart(2, '0')).join('');
+    if (locked(room)) { const d = await doorKey(room); this.dkey = await crypto.subtle.importKey('raw', d.slice(0, 32), 'AES-GCM', false, ['encrypt', 'decrypt']); this.door = 'malsori/d/' + [...d.slice(32, 48)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+    this.card = this.o.me ? await this.o.me.card(room, this.id) : null;
     const will = await this.seal({ t: 'lost', from: this.id, n: -1 });
     if (this.readyState === 3) return;
     for (const url of BROKERS) {
@@ -26,30 +30,39 @@ export class RoomBus {
         will: { topic: this.topic + '/all', payload: will, qos: 0, retain: false },
       });
       this.clients.push(c);
-      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/air', this.topic + '/' + this.id], err => {
+      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/air', this.topic + '/' + this.id, ...(this.door ? [this.door] : [])], err => {
         if (err || this.readyState === 3) return;
         c.ready = true;
         if (this.readyState === 0) { this.readyState = 1; this.onopen && this.onopen(); }
-        else if (this.joined) this.post('all', { t: 'hi', p: this.me });
+        else if (this.joined) this.post('all', { t: 'hi', p: this.me, ...this.papers() });
       }));
       c.on('close', () => { c.ready = false; if (this.readyState === 1 && !this.clients.some(x => x.ready)) this.fail(); });
       c.on('error', () => {});
       c.on('message', (topic, data) => {
         if (topic.endsWith('/air')) { this.hear(data).catch(() => {}); return; }
+        if (topic === this.door) { this.knocked(data).catch(() => {}); return; }
         this.in = this.in.then(async () => this.receive(await this.open(data))).catch(() => {});
       });
     }
     this.giveUp = setTimeout(() => { if (this.readyState === 0) this.fail(); }, 12000);
   }
-  async seal(msg) {
+  papers() { return { c: this.card, g: this.cfg || undefined, k: this.o.tick || undefined }; }
+  // 문 앞: 비밀번호를 모르는 사람에게 '안에 사람이 있다'는 것만 알려 준다. 틀린 비밀번호를 가려내는 데 쓴다
+  async ring(v) { const d = await this.seal({ v, n: Math.random() }, this.dkey); for (const c of this.clients) if (c.ready) c.publish(this.door, d, { qos: 0 }); }
+  async knocked(data) { const m = await this.open(data, this.dkey); if (m.v === '?' && this.joined) this.ring('!'); if (m.v === '!') this.home = true; }
+  // 방 설정은 방장 서명이 맞고 더 새것일 때만 받아들인다
+  async adopt(g) { if (!g || g.n <= (this.cfg?.n || 0) || !await checkCfg(this.room, g)) return; const was = this.cfg; this.cfg = g; this.emit({ t: 'cfg', g, first: !was }); if (this.o.me && !await allowed(this.room, g, this.o.me.uid, this.o.tick)) this.emit({ t: 'deny', why: 'invite' }); }
+  setCfg(g) { this.cfg = g; this.post('all', { t: 'cfg', g }); this.emit({ t: 'cfg', g }); }
+  who(x) { return { ...x.p, uid: x.uid, pub: x.pub }; }
+  async seal(msg, key = this.key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
-    const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, new TextEncoder().encode(JSON.stringify(msg))));
+    const body = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, new TextEncoder().encode(JSON.stringify(msg))));
     const all = new Uint8Array(12 + body.length); all.set(iv); all.set(body, 12);
     return window.mqtt.Buffer ? window.mqtt.Buffer.from(all) : all;
   }
-  async open(data) {
+  async open(data, key = this.key) {
     const u = new Uint8Array(data);
-    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, this.key, u.slice(12))));
+    return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, key, u.slice(12))));
   }
   post(to, msg) {
     const full = { ...msg, from: this.id, n: ++this.seq };
@@ -77,7 +90,7 @@ export class RoomBus {
     if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
     return o;
   }
-  receive(m) {
+  async receive(m) {
     const id = m.from;
     if (typeof id !== 'string' || !/^[0-9a-f]{16}$/.test(id) || id === this.id) return;
     const known = this.people.get(id);
@@ -87,15 +100,20 @@ export class RoomBus {
     this.seen.set(id, m.n);
     if (m.t === 'exit') { if (known) this.drop(id); return; }
     // 아직 입장 중인 사람: 내 정보만 알려 주고, 정식 입장(hi) 뒤에 목록에 넣는다
-    if (m.t === 'knock') { if (this.joined) this.post(id, { t: 'here', p: this.me }); return; }
+    if (m.g) await this.adopt(m.g);
+    if (m.t === 'cfg') return;
+    if (m.t === 'knock' || m.t === 'who') { if (this.joined && (m.t === 'who' || this.calm(this.askers ||= {}, 24, 'knock'))) this.post(id, { t: 'here', p: this.me, ...this.papers() }); return; }
     if (m.p) {
-      const p = this.clean(m.p, id);
-      this.people.set(id, { ...known, p, at: Date.now() });
+      let q = this.uids.get(id); if (m.c && !q) { const uid = await checkCard(m.c, this.room, id); if (uid) { if (this.uids.size > 300) this.uids.clear(); this.uids.set(id, q = { uid, pub: m.c.pub }); } }
+      if (!q && this.joined && !(Date.now() - (this.seen.get('w' + id) || 0) < 4000)) { this.seen.set('w' + id, Date.now()); this.post(id, { t: 'who' }); }
+      if (!known && !await allowed(this.room, this.cfg, q?.uid, m.k)) { if (this.joined && m.t === 'hi') this.post(id, { t: 'cfg', g: this.cfg }); return; } // 초대받지 않은 사람은 목록에도, 음성에도 넣지 않는다
+      const p = this.clean(m.p, id), x = { ...known, ...q, p, at: Date.now() };
+      this.people.set(id, x);
       if (this.joined) {
-        if (!known) this.emit({ t: 'enter', p });
-        else this.emit({ t: 'state', p });
+        if (!known) this.emit({ t: 'enter', p: this.who(x) });
+        else this.emit({ t: 'state', p: this.who(x) });
       }
-      if (m.t === 'hi' && this.joined) this.post(id, { t: 'here', p: this.me });
+      if (m.t === 'hi' && this.joined) this.post(id, { t: 'here', p: this.me, ...this.papers() });
     } else if (known) {
       known.at = Date.now();
       if (!this.joined) return;
@@ -118,18 +136,19 @@ export class RoomBus {
   }
   join(m) {
     this.me = this.clean({ ...m, seat: -1 }, this.id);
-    this.post('all', { t: 'knock' });
-    setTimeout(() => {
+    this.post('all', { t: 'knock', g: this.cfg || undefined }); if (this.door) this.ring('?');
+    const enter = async late => {
       if (this.readyState !== 1) return;
+      if (this.door && !this.o.ok && !this.people.size) { if (!late && !this.home) { this.ring('?'); this.post('all', { t: 'knock' }); setTimeout(() => enter(true), 2500); return; } if (!late) { await new Promise(r => setTimeout(r, 900)); } if (this.readyState !== 1) return; if (!this.people.size) { this.emit({ t: 'deny', why: this.home ? 'pw' : 'empty' }); return; } }
       if (this.people.size >= MAX_PEOPLE) { this.emit({ t: 'full', max: MAX_PEOPLE }); return; }
       this.joined = true;
-      this.emit({ t: 'welcome', me: { ...this.me }, people: [...this.people.values()].map(x => x.p), iceServers: ICE });
-      this.post('all', { t: 'hi', p: this.me });
+      this.emit({ t: 'welcome', me: { ...this.me }, people: [...this.people.values()].map(x => this.who(x)), iceServers: ICE });
+      this.post('all', { t: 'hi', p: this.me, ...this.papers() });
       this.beat = setInterval(() => {
         this.post('all', { t: 'at', p: this.me });
         for (const [id, x] of this.people) if (Date.now() - x.at > GONE) this.drop(id);
       }, BEAT);
-    }, 1500);
+    }; setTimeout(enter, 1500);
   }
   async shut() {
     clearInterval(this.beat); clearTimeout(this.giveUp);
