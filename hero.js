@@ -8,6 +8,7 @@ export const TALL = 112 / 380; // 표시 높이. 96px 기준에서 휴대폰에 
 export const EMOTES = {
   heart: ['heart', 4, '하트 보내기', 1, 'happy', .25], laugh: ['laugh', 4.5, '웃기', 1, 'happy', .8], wave: ['chat', 3, '인사하기', .9, 'open', .4], clap: ['clap', 4, '박수치기', 1, 'happy', .35], dance: ['music', 10, '춤추기', .9, 'happy', .3], jump: ['star', 2.4, '점프하기', 1, 'happy', .6],
   surprise: ['bang', 3, '놀라기', 0, 'wide', .75], shy: ['blush', 4.5, '부끄러워하기', .7, 'happy', 0], think: ['ask', 6, '고민하기', -.2, 'open', 0], sad: ['tear', 5, '울기', -.9, 'sad', .15], angry: ['anger', 4.5, '화내기', -.8, 'angry', .15], sleepy: ['sleep', 7, '졸기', 0, 'shut', .1],
+  pose: ['star', 6, '사진 포즈', 1, 'happy', .3], cheer: ['star', 4, '만세하기', 1, 'happy', .6], five: ['clap', 1.6, '하이파이브', 1, 'happy', .4],
 };
 class Spring { constructor(v = 0, w = 13, z = .72) { this.v = v; this.d = 0; this.w = w; this.z = z; } to(t, dt) { for (let n = dt > .02 ? 2 : 1, h = dt / n; n--;) { this.d += (this.w * this.w * (t - this.v) - 2 * this.z * this.w * this.d) * h; this.v += this.d * h; } return this.v; } }
 
@@ -46,6 +47,7 @@ export class Hero {
       if (em === 'sad') { L = R = -30 + sin(q) * 2; hy = 9; rot = 3 * sin(t * 1.5); lean = sin(q * .9); }
       if (em === 'angry') { L = R = 24 + sin(q * 2) * 5; lean = sin(q * 2.2) * 1.6; hy = 2; hop = abs(sin(q * 1.1)) * 3; }
       if (em === 'dance') { const a = sin(t * 5.2); L = 78 + a * 58; R = 78 - a * 58; lean = a * 7; rot = -a * 7; hop = abs(cos(t * 5.2)) * 17; }
+      if (em === 'cheer') { L = R = 140 + sin(q * 1.2) * 14; hop = abs(sin(q * .7)) * 12; } if (em === 'five') { R = 146; rot = -4; } if (em === 'pose') { R = 128; L = 26; rot = 8; lean = -3; }
       if (em === 'sleepy') { hy = 9 + sin(t * 1.4) * 4; rot = 9; }
     } else if (talking || t - (this.lastTalk ?? -9) < .5) { // 말할 때 손짓을 바꿔 가며 한다
       if (t > this.gestAt) { this.gest = (this.gest + 1 + Math.random() * 3 | 0) % 5; this.gestAt = t + 1.1 + Math.random() * 1.3; } const b = sin(t * 4.6) * 8;

@@ -13,7 +13,7 @@ export function pack(f, st) {
 }
 export function unpack(b) { const st = { p: new DataView(b.buffer, b.byteOffset).getInt16(0), i: Math.min(88, b[2]) }, f = new Float32Array((b.length - 4) * 2); for (let n = 0; n < f.length; n++) f[n] = next(st, n & 1 ? b[4 + (n >> 1)] >> 4 : b[4 + (n >> 1)] & 15) / 32768; return f; }
 export class Voice {
-  constructor(send) { this.send = send; this.peers = new Map(); this.mic = null; this.muted = true; this.far = new Map(); this.enc = { p: 0, i: 0 }; this.quiet = 9; this.relay = false; this.why = ''; }
+  constructor(send) { this.send = send; this.peers = new Map(); this.mic = null; this.muted = true; this.far = new Map(); this.enc = { p: 0, i: 0 }; this.quiet = 9; this.relay = false; this.why = ''; this.vol = 1; }
   wake() { // iPhone은 누른 직후에만 소리를 켤 수 있다
     this.ac = this.ac || new (window.AudioContext || window.webkitAudioContext)(); this.ac.resume();
     this.route(); return this.ac;
@@ -102,7 +102,7 @@ export class Voice {
       if (p && (d > DROP || bad)) { this.send(o.id, { sid: p.sid, bye: 1 }); this.close(o.id); p = null; if (bad) o.wait = Date.now() + 4000; }
       if (!p && d <= DROP && !(o.wait > Date.now()) && !blocked) p = this.call(o.id, ice);
     }
-    const hear = d < HEAR && !blocked, up = p?.pc.connectionState === 'connected', vol = hear ? Math.min(1, (HEAR - d) / (HEAR - FULL)) ** 1.2 : 0, side = Math.max(-.7, Math.min(.7, pan)), t = this.ac.currentTime;
+    const hear = d < HEAR && !blocked, up = p?.pc.connectionState === 'connected', vol = hear ? Math.min(1, (HEAR - d) / (HEAR - FULL)) ** 1.2 * this.vol : 0, side = Math.max(-.7, Math.min(.7, pan)), t = this.ac.currentTime;
     // 연결은 됐는데 소리가 안 들어오면 5초 뒤 중계로 바꾼다
     if (up && hear && !o.muted) { if (!(p.look > Date.now())) { p.look = Date.now() + 1000; p.pc.getStats().then(r => { let n = 0; r.forEach(x => { if (x.type === 'inbound-rtp') n += x.packetsReceived || 0; }); if (n > (p.got || 0)) p.gotAt = Date.now(); p.got = n; }).catch(() => {}); } p.gotAt ||= Date.now(); } else if (p) p.gotAt = 0;
     const deaf = !!(p?.gotAt && Date.now() - p.gotAt > 5000); if (p && deaf !== !!p.deaf) { p.deaf = deaf; this.send(o.id, { sid: p.sid, air: +deaf }); }
@@ -116,5 +116,5 @@ export class Voice {
   }
   linked(id) { return this.peers.get(id)?.dc.readyState === 'open'; }
   move(m) { const s = JSON.stringify(m); for (const p of this.peers.values()) if (p.dc.readyState === 'open' && p.dc.bufferedAmount < 4000) p.dc.send(s); }
-  levelOf(id) { const p = this.peers.get(id), a = this.far.get(id); return Math.max(p?.level && p.gain?.gain.value > .02 ? p.level() : 0, a?.use ? a.level() : 0); }
+  levelOf(id) { const p = this.peers.get(id), a = this.far.get(id); return Math.max(p?.level && p.gain?.gain.value > .02 * Math.min(1, this.vol) ? p.level() : 0, a?.use ? a.level() : 0); }
 }

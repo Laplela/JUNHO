@@ -3,6 +3,7 @@ import { Town, MAPS, SIZE, N as SEATN, groupOf, virt } from './town.js';
 import { RoomBus } from './bus.js';
 import { Voice, HEAR } from './voice.js';
 import { Sound } from './sound.js';
+import { MOON } from './moon.js';
 
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('madang') || '{}')[k]; } catch { return undefined; } }, set: (k, v) => { try { const o = JSON.parse(localStorage.getItem('madang') || '{}'); o[k] = v; localStorage.setItem('madang', JSON.stringify(o)); } catch {} } };
@@ -10,7 +11,7 @@ const store = { get: k => { try { return JSON.parse(localStorage.getItem('madang
 /* ---------- 상태 ---------- */
 const WALK = 128, RUN = 215; // 1초에 가는 거리(px)
 const world = new Town(), sound = new Sound(), people = new Map(), blocked = new Set(), log = [];
-let me = null, bus = null, inside = false, ice = [], retry = 0, dm = null, mapId = 'plaza', busy = false;
+let me = null, bus = null, inside = false, ice = [], retry = 0, dm = null, mapId = 'plaza', busy = false, moon = null, going = false; // moon: 달빛마을에 있을 때만 있다
 sound.onbeat = () => { world.beat = 1; };
 const voice = new Voice((id, d) => tell({ t: 'signal', to: id, data: d }));
 const tell = o => { if (bus?.readyState === 1) bus.send(JSON.stringify(o)); };
@@ -25,23 +26,26 @@ const ICON = {}; for (const k of ['voice', 'heart', 'chat', 'music', 'star', 'pi
 /* ---------- 사람 ---------- */
 function spawn(p, mine) {
   const o = { ...p, way: [], x: 0, y: 0, dx: 0, sit: 0, speed: 0, talk: 0, spoke: -9, chatUntil: 0, emoteUntil: 0, moodUntil: 0, sipUntil: 0, hero: new Hero(p.av), pop: mine ? 0 : performance.now() };
-  put(o); const t = o.tag = el('div', 'tag'); o.bEl = el('div', 'b'); o.bEl.hidden = true; t.append(o.bEl); o.nEl = el('div', 'n'); $('tags').append(o.nEl, t); if (mine) o.isMe = true; nameTag(o); return o;
+  put(o); const t = o.tag = el('div', 'tag'); o.bEl = el('div', 'b'); o.bEl.hidden = true; t.append(o.bEl); o.nEl = el('div', 'n'); $('tags').append(o.nEl, t); if (mine) o.isMe = true; nameTag(o); o.mp = p.m; if (!mine) mark2(o); return o;
 }
+// 같은 마을에 있는 사람만 화면에 보인다. 채팅은 마을이 달라도 모두에게 간다
+const here = o => (o.w || '') === (moon ? 'moon' : ''), beside = () => [...people.values()].filter(here);
+function mark2(o) { const h = here(o); o.nEl.hidden = !h; o.tag.hidden = !h; if (moon && h && !o.m3) moon.take(o, o.mp); if (moon && !h && o.m3) moon.gone(o); if (!moon && h && o.dx0 == null) put(o); }
 // 입장: 분수 앞 빈 곳 아무 데나 선다. 다른 사람과 겹치지 않는 곳을 고르고, 누르기 전에는 움직이지 않는다
 const apart = (a, b) => Math.max(Math.abs(a.x - b.x) / 48, Math.abs(a.y - b.y) / 118); // 1보다 작으면 몸이나 이름이 겹친다
 function hallSpot() {
   const [l, t, r, b] = world.map.hall || [[400, 600], [512, 540], [624, 600], [512, 660]]; let best = null, far = -1;
-  for (let i = 0; i < 80; i++) { const a = Math.random(), c = Math.random(), x = l[0] + (t[0] - l[0]) * a + (b[0] - l[0]) * c, y = l[1] + (t[1] - l[1]) * a + (b[1] - l[1]) * c; if (!world.free(x, y)) continue; const d = Math.min(1.5, ...[...people.values()].map(o => apart(o, { x, y }))); if (d > far) { far = d; best = [x, y]; } } return world.uv(...(best || world.map.spawn));
+  for (let i = 0; i < 80; i++) { const a = Math.random(), c = Math.random(), x = l[0] + (t[0] - l[0]) * a + (b[0] - l[0]) * c, y = l[1] + (t[1] - l[1]) * a + (b[1] - l[1]) * c; if (!world.free(x, y)) continue; const d = Math.min(1.5, ...beside().map(o => apart(o, { x, y }))); if (d > far) { far = d; best = [x, y]; } } return world.uv(...(best || world.map.spawn));
 }
-function settle() { if ([...people.values()].some(o => apart(o, me) < 1)) { [me.u, me.v] = hallSpot(); put(me); me.go = (me.go || 0) + 1; me.dur = 0; push(); focus(); Object.assign(cam, want); } }
+function settle() { if (beside().some(o => apart(o, me) < 1)) { [me.u, me.v] = hallSpot(); put(me); me.go = (me.go || 0) + 1; me.dur = 0; push(); focus(); Object.assign(cam, want); } }
 // 지금 장소에서 있어야 할 곳에 바로 세운다(입장, 장소 바꾸기)
 function put(o) { if (!world.map) return; o.way = []; if (o.seat >= 0) { const s = world.seats[o.seat]; o.x = s.ax; o.y = s.ay; o.sit = 1; o.last = o.seat; o.there = true; } else { const p = world.at(o.u, o.v); o.x = p.x; o.y = p.y; o.sit = 0; o.there = false; } }
 const dress = o => o.hero.set(o.av);
 function nameTag(o) { o.nEl.textContent = o.name; o.nEl.className = 'n' + (o.isMe ? ' me' : '') + (o.muted ? ' mute' : '') + (o.talk > .15 ? ' on' : ''); }
 function wipe(o) { o.tag.remove(); o.nEl.remove(); }
-function remove(id) { const o = people.get(id); if (!o) return; voice.forget(id); wipe(o); people.delete(id); if (dm === id) setDm(null); }
-const dist = (a, b) => { const p = virt(a), q = virt(b); return Math.hypot(p.x - q.x, p.y - q.y); };
-const all = () => me ? [me, ...people.values()] : [];
+function remove(id) { const o = people.get(id); if (!o) return; voice.forget(id); moon?.gone(o); wipe(o); people.delete(id); if (dm === id) setDm(null); }
+const dist = (a, b) => { if (!here(a) || !here(b)) return 99; if (moon) return moon.dist(a === me ? b : a); const p = virt(a), q = virt(b); return Math.hypot(p.x - q.x, p.y - q.y); };
+const all = () => me ? [me, ...beside()] : [];
 
 /* ---------- 입장 ---------- */
 const pick = (name, v, src, label, on) => { const l = el('label', 'pick'), i = el('input'), im = el('img'); i.type = 'radio'; i.name = name; i.value = v; i.checked = on; i.setAttribute('aria-label', label); im.src = src; im.alt = ''; l.append(i, im, el('span', '', label)); return l; };
@@ -72,37 +76,39 @@ function connect(p) {
 function handle(m) {
   if (m.t === 'welcome') {
     const old = me; retry = 0; ice = m.iceServers; m.people.forEach(p => people.set(p.id, spawn(p)));
-    if (old) { old.id = m.me.id; if (old.seat >= 0 && taken().has(old.seat)) goSeat(bestSeat()); push(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
-    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); toast('조이스틱으로 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } if (micHelp) { micHelp = false; soundSheet(); }
+    if (old) { old.id = m.me.id; if (!moon && old.seat >= 0 && taken().has(old.seat)) goSeat(bestSeat()); push(); moon?.draw(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
+    $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); const back = lastMoon(); if (back || wantMoon) goMoon(back); else { toast('조이스틱으로 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } } if (micHelp) { micHelp = false; soundSheet(); }
   } else if (m.t === 'enter') { people.set(m.p.id, spawn(m.p)); note(`${m.p.name} 님이 들어왔어요.`); }
   else if (m.t === 'exit') { const o = people.get(m.id); if (o) note(`${o.name} 님이 나갔어요.`); remove(m.id); }
   else if (m.t === 'state') {
-    const o = people.get(m.p.id); if (!o) return; const { u, v, seat, go, dur, ts, ...rest } = m.p, av = o.av; Object.assign(o, rest); if (av !== o.av) dress(o); nameTag(o); move(o, m.p);
+    const o = people.get(m.p.id); if (!o) return; const { u, v, seat, go, dur, ts, m: mp, ...rest } = m.p, av = o.av, was = o.w || ''; Object.assign(o, rest); if (av !== o.av) dress(o); nameTag(o); o.mp = mp; if (was !== (o.w || '')) { note(`${o.name} 님이 ${o.w ? MOON.name : '별빛마을'}로 갔어요.`); if (o.w) o.seat = -1; mark2(o); } if (o.w) { if (moon && mp) moon.take(o, mp); return; } move(o, m.p);
   } else if (m.t === 'chat') { const o = people.get(m.from); if (o && !blocked.has(o.id)) speak(o, m.text, m.dm); }
   else if (m.t === 'act') { const o = people.get(m.from); if (o && !blocked.has(o.id)) act(o, m.k); }
+  else if (m.t === 'moon') { if (moon && !blocked.has(m.from)) moon.recv(m.from, m.d); }
   else if (m.t === 'signal') { if (people.has(m.from) && !blocked.has(m.from)) voice.signal(m.from, m.data, me.id, ice); }
 }
 // 어디로 가는지만 주고받고, 길은 각자 화면의 장소에 맞게 찾는다. 그래서 분수나 가구를 뚫지 않고 끊기지도 않는다
 function move(o, p) {
   if (!(p.go > (o.go || 0))) return; o.go = p.go; const from = o.seat; o.u = p.u; o.v = p.v; o.seat = p.seat; o.there = false; if (!p.dur && p.seat < 0) return put(o); const s = o.seat >= 0 ? world.seats[o.seat] : null, to = s ? { x: s.ax, y: s.ay } : world.at(o.u, o.v);
-  o.way = world.route(o, to); let len = 0, q = o; for (const w of o.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } o.pace = p.dur > 0 ? Math.min(RUN * 1.15, Math.max(p.dur < .5 ? 40 : 85, len / p.dur)) : WALK; if (from !== o.seat) drawActs();
+  if (moon) { put(o); return; } o.way = world.route(o, to); let len = 0, q = o; for (const w of o.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } o.pace = p.dur > 0 ? Math.min(RUN * 1.15, Math.max(p.dur < .5 ? 40 : 85, len / p.dur)) : WALK; if (from !== o.seat) drawActs();
   if (me && o.seat >= 0 && o.seat === me.seat && (o.id < me.id || me.there === false && o.there)) { toast('다른 분이 먼저 고른 자리라 옆자리로 갈게요.'); goSeat(bestSeat()); }
 }
 let pushT = 0, dirty = false; const push = () => { dirty = true; };
 const pose = () => ({ u: +me.u.toFixed(4), v: +me.v.toFixed(4), seat: me.seat, go: me.go || 0, dur: +(me.dur || 0).toFixed(2) });
-voice.onmove = (id, m) => { const o = people.get(id), f = x => typeof x === 'number' && x >= 0 && x <= 1; if (o && m && f(m.u) && f(m.v) && Number.isInteger(m.seat) && m.seat >= -1 && m.seat < SEATN && m.go > 0) move(o, m); };
-setInterval(() => { if (!me || !dirty || performance.now() - pushT < 100) return; pushT = performance.now(); dirty = false; const { name, av, muted, prop } = me; tell({ t: 'state', p: { name, av, muted, prop, ...pose() } }); }, 50);
+voice.onmove = (id, m) => { const o = people.get(id); if (m?.m) { if (o && moon && Array.isArray(m.m) && m.m.every(Number.isFinite)) { if (!o.w) { o.w = 'moon'; o.mp = m.m; mark2(o); } moon.take(o, m.m); } return; } if (o?.w) return; const f = x => typeof x === 'number' && x >= 0 && x <= 1; if (o && m && f(m.u) && f(m.v) && Number.isInteger(m.seat) && m.seat >= -1 && m.seat < SEATN && m.go > 0) move(o, m); };
+setInterval(() => { if (!me || !dirty || performance.now() - pushT < 100) return; pushT = performance.now(); dirty = false; const { name, av, muted, prop } = me; tell({ t: 'state', p: { name, av, muted, prop, ...pose(), w: moon ? 'moon' : '', pal: me.pal || '', ...(moon ? { m: moon.pack() } : {}) } }); }, 50);
 // 내가 어디로 갈지 정한다
 let gait = 1; // 조이스틱을 살짝 밀면 천천히 걷는다
 function head(to, seat) {
   me.go = (me.go || 0) + 1; me.seat = seat; me.there = false; me.way = world.route(me, to); let len = 0, q = me; for (const w of me.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } me.pace = (running ? RUN : WALK) * gait; me.dur = Math.min(30, len / me.pace + .15); const e = me.way[me.way.length - 1] || me; [me.u, me.v] = world.uv(e.x, e.y); push(); voice.move(pose());
 }
 function leave(msg = '') {
+  if (moon) { moon.dispose(); moon = null; document.body.classList.remove('moon'); shown(); } try { sessionStorage.removeItem('moon'); } catch {}
   inside = false; const b = bus; bus = null; if (b) { b.onclose = null; b.close(); } voice.stop(); [...people.keys()].forEach(remove);
   if (me) { wipe(me); me = null; } retry = 0; keys.clear(); letGo(); log.length = 0;
   document.querySelectorAll('.in').forEach(x => { x.hidden = true; }); closeSheet(); $('join').hidden = false; $('go').disabled = $('goQuiet').disabled = false; $('err').textContent = msg;
 }
-addEventListener('pagehide', () => { if (bus?.readyState === 1) bus.close(); });
+addEventListener('pagehide', () => { keepMoon(); if (bus?.readyState === 1) bus.close(); });
 
 /* ---------- 장소 ---------- */
 async function goMap(id) {
@@ -110,8 +116,27 @@ async function goMap(id) {
   try { await world.load(id); mapId = id; world.beat = 0; all().forEach(put); mark = null; $('mapName').textContent = world.map.name; $('mapTag').textContent = world.map.tag; sound.play(id); drawActs(); resize(); focus(); Object.assign(cam, want); } catch (e) { console.error(e); toast('장소를 불러오지 못했어요. 다시 눌러 주세요.'); } finally { busy = false; $('fade').classList.remove('on'); }
 }
 
+/* ---------- 달빛마을: 고를 때만 3D를 불러온다. 방과 음성, 대화는 그대로 이어진다 ---------- */
+const wantMoon = new URLSearchParams(location.search).get('v') === 'moon';
+function keepMoon() { try { if (moon && me) sessionStorage.setItem('moon', JSON.stringify({ room, at: Date.now(), m: moon.pack() })); } catch {} }
+setInterval(keepMoon, 4000);
+function lastMoon() { try { const k = JSON.parse(sessionStorage.getItem('moon')); return k && k.room === room && Date.now() - k.at < 9e5 ? k.m : null; } catch { return null; } } // 새로고침하거나 끊겼다 와도 있던 곳에서 이어 간다
+function shown() { for (const o of people.values()) mark2(o); }
+async function goMoon(back) {
+  if (moon || going) return; going = true; keys.clear(); letGo(); const L = el('div'); L.id = 'load3'; L.innerHTML = '<div><b>달빛마을</b><p id="loadT">달빛마을을 여는 중…</p></div>'; document.body.append(L); await new Promise(r => setTimeout(r, 60));
+  try {
+    const probe = document.createElement('canvas'); if (!probe.getContext('webgl2')) throw Object.assign(new Error('webgl'), { say: '이 기기는 3D 화면을 지원하지 않아 달빛마을에 갈 수 없어요.' });
+    const ready3 = await MOON.open({ $, el, store, toast, sheet, closeSheet, tell, voice, people, me: () => me, stick: () => stick, push, act: k => { if (k === 'sip') { act(me, 'sip'); tell({ t: 'act', k: 'sip' }); } else doAct(k); }, emotes: emoteSheet, log: logSheet, quality: () => quality, nameTag, blocked: id => blocked.has(id), talking: () => [...people.values()].some(o => voice.levelOf(o.id) > .02) });
+    if (!me) { ready3.dispose(); return; } if (me.seat >= 0) { const s = world.seats[me.seat]; [me.u, me.v] = world.uv(s.ax, s.ay + 6); me.seat = -1; me.go = (me.go || 0) + 1; me.dur = 0; } me.prop = ''; sound.play('none'); moon = ready3; document.body.classList.add('moon'); $('mapName').textContent = MOON.name; moon.enter(back); shown(); push(); keepMoon(); toast(back ? '있던 곳에서 이어서 시작해요.' : '달빛마을이에요. 조이스틱으로 걷고, 끌어서 둘러보세요.', 5);
+  } catch (e) { console.error(e); toast(e.say || '달빛마을을 열지 못했어요. 별빛마을에서 계속할 수 있어요.', 5); document.querySelectorAll('#c3,#hud3').forEach(x => x.remove()); document.body.classList.remove('moon'); } finally { going = false; L.classList.add('out'); setTimeout(() => L.remove(), 450); }
+}
+async function goStar(id = 'plaza') {
+  if (!moon) return goMap(id); if (going) return; going = true; $('fade').classList.add('on'); await new Promise(r => setTimeout(r, 260)); try { sessionStorage.removeItem('moon'); } catch {}
+  moon.dispose(); moon = null; me.w = ''; me.pal = ''; me.prop = ''; loose = false; shown(); [me.u, me.v] = hallSpot(); put(me); me.go = (me.go || 0) + 1; me.dur = 0; push(); going = false; if (world.map?.id === id) { $('mapName').textContent = world.map.name; $('mapTag').textContent = world.map.tag; sound.play(id); drawActs(); resize(); focus(); Object.assign(cam, want); $('fade').classList.remove('on'); } else await goMap(id);
+}
+
 /* ---------- 앉기 ---------- */
-const taken = () => new Set([...people.values()].map(o => o.seat).filter(i => i >= 0));
+const taken = () => new Set(beside().map(o => o.seat).filter(i => i >= 0));
 // 사람이 있는 모임의 빈자리를 먼저 고른다
 function bestSeat() { const used = taken(); let best = -1, top = -1e9; for (let i = 0; i < SEATN; i++) { if (used.has(i)) continue; const mates = groupOf(i).filter(j => used.has(j)).length, v = mates * 10 + (used.has(i ^ 1) ? 4 : 0) - (i / 4 | 0) - i * .1; if (v > top) { top = v; best = i; } } return best; }
 function goSeat(i) { if (!me) return; if (i < 0) return toast('빈자리가 없어요.'); if (me.seat === i) return; const s = world.seats[i]; mark = null; loose = false; head({ x: s.ax, y: s.ay }, i); drawActs(); }
@@ -124,7 +149,7 @@ function act(o, k) {
   o.emote = k; o.emoteAt = now; o.emoteUntil = now + EMOTES[k][1]; o.icon = EMOTES[k][0]; o.iconUntil = now + Math.min(4, EMOTES[k][1]);
 }
 function doAct(k) {
-  if (!me) return; if (EMOTES[k] || k === 'wish') { act(me, k); tell({ t: 'act', k }); }
+  if (!me) return; if (moon && EMOTES[k]) { act(me, k); tell({ t: 'act', k }); return; } if (EMOTES[k] || k === 'wish') { act(me, k); tell({ t: 'act', k }); }
   else if (PROPS.has(k)) { me.prop = me.prop === k ? '' : k; push(); if (me.prop && k !== 'mallow') { act(me, 'sip'); tell({ t: 'act', k: 'sip' }); } } drawActs();
 }
 const LINE = {
@@ -138,7 +163,7 @@ const SHORT = { sit: '앉기', stand: '일어서기', wave: '인사', face: '감
 function fold(shut) { $('side').classList.toggle('shut', shut); $('fold').innerHTML = face2(shut ? 'menu' : 'fold'); $('fold').title = shut ? '버튼 펼치기' : '버튼 숨기기'; $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !shut); store.set('shut', shut); }
 fold(!!store.get('shut')); $('fold').onclick = () => fold(!$('side').classList.contains('shut'));
 function drawActs() {
-  const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = face2(i); x.onclick = f; b.append(x); };
+  if (moon) return moon.draw(); const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = face2(i); x.onclick = f; b.append(x); };
   add(me.seat >= 0 ? 'stand' : 'sit', me.seat >= 0 ? (world.seats[me.seat].sit ? '일어서기' : '무대에서 나오기') : '앉기', sitToggle, me.seat >= 0); add('wave', '인사', () => doAct('wave')); add('face', '감정 표현', emoteSheet);
   for (const [k, n] of ACTS[mapId] || []) add(k, PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('log', '대화 기록', logSheet);
 }
@@ -179,27 +204,32 @@ let refreshLog = null;
 function sheet(title, fill) { refreshLog = null; $('sheetT').textContent = title; $('sheetB').replaceChildren(); fill($('sheetB')); $('sheet').hidden = false; }
 function closeSheet() { $('sheet').hidden = true; refreshLog = null; }
 $('sheetX').onclick = closeSheet; $('sheet').onclick = e => { if (e.target === $('sheet')) closeSheet(); };
-$('mapBtn').onclick = () => sheet('어디로 갈까요?', b => { b.append(el('p', '', '내 화면만 바뀌어요. 같이 있는 사람은 그대로예요.')); const g = el('div', 'grid'); MAPS.forEach(m => { const x = el('button', 'pick' + (m.id === mapId ? ' on' : '')), i = el('img'); x.style.padding = 0; i.src = `art/map_${m.id}_s.webp?v=st4`; i.alt = ''; x.append(i, el('span', '', m.name)); x.onclick = () => { closeSheet(); goMap(m.id); }; g.append(x); }); b.append(g); });
+$('vill').onclick = $('mapBtn').onclick = () => sheet('어디로 갈까요?', b => {
+  const v = el('div', 'vills'); for (const [k, n, t, src] of [['star', '별빛마을', '밤 · 나란히 앉아 이야기', 'art/map_plaza_s.webp?v=st4'], ['moon', MOON.name, '아침 · 드라이브와 놀이공원', 'moon/card.webp?v=1']]) { const on = !!moon === (k === 'moon'), x = el('button', 'vill' + (on ? ' on' : '')), i = el('img'); i.src = src; i.alt = ''; x.append(i, el('b', '', n), el('small', '', on ? '지금 여기' : t)); x.onclick = () => { closeSheet(); if (!on) k === 'moon' ? goMoon() : goStar(); }; v.append(x); } b.append(v);
+  b.append(el('b', 'cap', moon ? '달빛마을에서 바로 가기' : '별빛마을 배경 바꾸기')); if (moon) { const r = el('div', 'seats'); moon.places.forEach(([n, x, z]) => { const q = el('button', '', n); q.onclick = () => { closeSheet(); moon.warp(x, z); }; r.append(q); }); b.append(r); return; }
+  b.append(el('p', '', '내 화면만 바뀌어요. 같이 있는 사람은 그대로예요.')); const g = el('div', 'grid'); MAPS.forEach(m => { const x = el('button', 'pick' + (m.id === mapId ? ' on' : '')), i = el('img'); x.style.padding = 0; i.src = `art/map_${m.id}_s.webp?v=st4`; i.alt = ''; x.append(i, el('span', '', m.name)); x.onclick = () => { closeSheet(); goMap(m.id); }; g.append(x); }); b.append(g); });
 function emoteSheet() { sheet('감정 표현', b => { const g = el('div', 'emo'); for (const k in EMOTES) { const x = el('button'), i = el('img'); i.src = ICON[EMOTES[k][0]].src; i.alt = ''; x.append(i, el('span', '', EMOTES[k][2])); x.onclick = () => { closeSheet(); doAct(k); }; g.append(x); } b.append(g); }); }
 function logSheet() { sheet('대화 기록', b => { const d = el('div', 'log'); b.append(d); refreshLog = () => { d.replaceChildren(); if (!log.length) d.append(el('p', '', '아직 나눈 대화가 없어요. 이 기록은 나가면 사라져요.')); log.forEach(l => { const p = el('p', l.dm ? 'dm' : ''); p.append(el('time', '', l.at.toTimeString().slice(0, 5))); if (l.name) p.append(el('b', '', l.name + (l.dm ? ` → ${l.dm}` : ''))); p.append(l.text); d.append(p); }); b.scrollTop = b.scrollHeight; }; refreshLog(); }); }
 function peopleSheet() {
   sheet(`참가자 ${people.size + 1}명`, b => {
     { const r = el('div', 'li'); r.append(el('b', '', me.name + ' (나)')); b.append(r); }
-    people.forEach(o => { const r = el('div', 'li'); r.append(el('b', '', o.name)); const add = (t, f) => { const x = el('button', '', t); x.onclick = f; r.append(x); };
-      if (!blocked.has(o.id)) add('1:1 대화', () => { setDm(o.id); closeSheet(); $('msg').focus(); });
+    people.forEach(o => { const r = el('div', 'li'); r.append(el('b', '', o.name + (here(o) ? '' : ` · ${o.w ? MOON.name : '별빛마을'}`))); const add = (t, f) => { const x = el('button', '', t); x.onclick = f; r.append(x); };
+      if (!blocked.has(o.id)) { if (moon && here(o)) add('함께', () => { closeSheet(); moon.together(o); }); add('1:1 대화', () => { setDm(o.id); closeSheet(); $('msg').focus(); }); }
       add(blocked.has(o.id) ? '차단 풀기' : '차단', () => { block(o, !blocked.has(o.id)); peopleSheet(); });
       add('신고', () => { block(o, true); const t = `신고 기록\n방: ${room}\n시각: ${new Date().toLocaleString('ko')}\n이름: ${o.name}\n` + log.filter(l => l.id === o.id).slice(-30).map(l => `${l.at.toTimeString().slice(0, 8)} ${l.text}`).join('\n'); navigator.clipboard?.writeText(t).then(() => toast('차단하고 대화 기록을 복사했어요. 방을 만든 분에게 전해 주세요.', 5), () => toast('차단했어요.')); closeSheet(); });
       b.append(r); });
     if (!people.size) b.append(el('p', '', '아직 혼자예요. 초대 링크를 보내 보세요.'));
   });
 }
-function block(o, on) { if (on) { blocked.add(o.id); voice.forget(o.id); o.bEl.hidden = o.eEl.hidden = true; if (dm === o.id) setDm(null); } else blocked.delete(o.id); }
+function block(o, on) { if (on) { blocked.add(o.id); voice.forget(o.id); o.bEl.hidden = true; if (dm === o.id) setDm(null); } else blocked.delete(o.id); }
 $('who').onclick = peopleSheet;
-$('share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${room}`; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: '말소리 마당', url }); await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요.'); } catch (e) { if (e.name !== 'AbortError') sheet('초대 링크', b => { const p = el('p', '', url); p.style.cssText = 'user-select:all;-webkit-user-select:all;overflow-wrap:anywhere'; b.append(p); }); } };
+$('share').onclick = async () => { const url = `${location.origin}${location.pathname}?room=${room}`; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) return await navigator.share({ title: '별빛마을', url }); await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요.'); } catch (e) { if (e.name !== 'AbortError') sheet('초대 링크', b => { const p = el('p', '', url); p.style.cssText = 'user-select:all;-webkit-user-select:all;overflow-wrap:anywhere'; b.append(p); }); } };
 $('set').onclick = () => sheet('설정', b => { const sc = el('button', '', '소리 점검'); sc.onclick = soundSheet; b.append(sc);
-  b.append(el('b', 'cap', '배경 소리')); const v = el('input'); v.type = 'range'; v.min = 0; v.max = 1; v.step = .05; v.value = sound.vol; v.setAttribute('aria-label', '배경 소리 크기'); v.oninput = () => { sound.volume(+v.value); store.set('vol', +v.value); }; b.append(v);
+  const slide = (t, val, max, f) => { b.append(el('b', 'cap', t)); const v = el('input'); v.type = 'range'; v.min = 0; v.max = max; v.step = .05; v.value = val; v.setAttribute('aria-label', t + ' 크기'); v.oninput = () => f(+v.value); b.append(v); };
+  slide('친구 목소리', voice.vol, 1.5, v => { voice.vol = v; store.set('vVoice', v); }); if (moon) { slide('배경음악', moon.vol.mus, 1, v => moon.volumes({ mus: v })); slide('효과음과 자연 소리', moon.vol.fx, 1, v => moon.volumes({ fx: v })); } else slide('배경 소리', sound.vol, 1, v => { sound.volume(v); store.set('vol', v); });
   b.append(el('b', 'cap', '내 모습')); const r = el('div', 'row'); PEOPLE.forEach(([k, n]) => { const x = el('button', 'pick' + (k === me.av ? ' on' : '')), i = el('img'); x.style.padding = 0; x.setAttribute('aria-label', n); i.src = face(k); i.alt = ''; i.style.cssText = 'width:62px;height:75px'; x.append(i); x.onclick = () => { if (me.av !== k) { me.av = k; store.set('av', k); dress(me); push(); } r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r);
-  const seg = (title, opts, cur, f) => { b.append(el('b', 'cap', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); }; seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 2 : 0; resize(); focus(); });
+  const seg = (title, opts, cur, f) => { b.append(el('b', 'cap', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); }; seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 2 : 0; if (moon) return moon.setLevel(k); resize(); focus(); });
+  if (moon) seg('멀미 줄이기', [[false, '끄기'], [true, '켜기']], !!store.get('calm'), k => store.set('calm', k));
   seg('조이스틱', [[true, '보이기'], [false, '숨기기']], !pad.classList.contains('off'), padShow);
   const o = el('button', '', '방에서 나가기'); o.style.marginTop = '10px'; o.onclick = () => leave(); b.append(o);
 });
@@ -209,9 +239,9 @@ let toastT; function toast(t, s = 3) { let d = $('toast'); if (!d) { d = el('div
 const cv = $('c'), g = cv.getContext('2d', { alpha: false }), cam = { x: 512, y: 560, z: 1 }, want = { x: 512, y: 560, z: 1 }; let quality = store.get('q') || 'auto', vw = 1, vh = 1, dpr = 1, lvl = quality === 'low' ? 2 : 0, loose = false, mark = null;
 const MW = () => world.map?.w || SIZE, MH = () => world.map?.h || SIZE, least = () => Math.max(vw / MW(), vh / MH()), base = () => Math.max(least(), Math.max(vw, vh) / SIZE * (vh > vw ? 1.06 : 1));
 let zoom = Math.min(3, Math.max(.3, store.get('zoom') || 1)); // 사람이 고른 화면 크기. 1이 기본
-function zoomTo(z) { want.z = Math.min(Math.min(3, base() * 2.2), Math.max(least(), z)); zoom = want.z / base(); store.set('zoom', zoom); hold(want); if (me && !loose) center(); zoomKeys(); }
+function zoomTo(z) { if (moon) return; want.z = Math.min(Math.min(3, base() * 2.2), Math.max(least(), z)); zoom = want.z / base(); store.set('zoom', zoom); hold(want); if (me && !loose) center(); zoomKeys(); }
 function zoomKeys() { $('zout').disabled = want.z <= least() * 1.01; $('zin').disabled = want.z >= Math.min(3, base() * 2.2) * .99; }
-$('zin').onclick = () => zoomTo(want.z * 1.25); $('zout').onclick = () => zoomTo(want.z / 1.25);
+$('zin').onclick = () => moon ? moon.zoom(1 / 1.25) : zoomTo(want.z * 1.25); $('zout').onclick = () => moon ? moon.zoom(1.25) : zoomTo(want.z / 1.25);
 function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1][lvl], devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr; want.z = base() * zoom; hold(want); Object.assign(cam, want); zoomKeys(); }
 function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(MW() - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(MH() - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
 const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh / 2, ux = x => (x - vw / 2) / cam.z + cam.x, uy = y => (y - vh / 2) / cam.z + cam.y;
@@ -244,14 +274,14 @@ function tap(X, Y) {
   const used = taken(); let best = -1, bd = 34; world.seats.forEach((s, i) => { const q = Math.hypot(s.x - x, (s.y - 26 - y) * .9); if (!used.has(i) && q < bd) { bd = q; best = i; } }); const now = performance.now(); running = now - lastTap < 330; lastTap = now; if (best >= 0) return goSeat(best);
   const to = world.near(x, y); mark = to; loose = false; head(to, -1); drawActs();
 }
-addEventListener('keydown', e => { if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') return closeSheet(); if (!me || !$('sheet').hidden) return; if (DIR[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.key === 'Enter' && !e.target.matches('button')) { $('msg').focus(); e.preventDefault(); } else if (e.code === 'KeyE') sitToggle(); if (e.key === 'Shift') running = true; });
+addEventListener('keydown', e => { if (moon && !e.target.matches('input') && e.key !== 'Escape' && e.key !== 'Enter') return; if (e.target.matches('input')) { if (e.key === 'Escape') e.target.blur(); return; } if (e.key === 'Escape') return closeSheet(); if (!me || !$('sheet').hidden) return; if (DIR[e.code]) { keys.add(e.code); e.preventDefault(); } else if (e.key === 'Enter' && !e.target.matches('button')) { $('msg').focus(); e.preventDefault(); } else if (e.code === 'KeyE') sitToggle(); if (e.key === 'Shift') running = true; });
 addEventListener('keyup', e => { keys.delete(e.code); if (e.key === 'Shift') running = false; }); addEventListener('blur', () => { keys.clear(); letGo(); });
 
 /* ---------- 움직임 ---------- */
 let keyT = 0, stick = null, stickId = null; const pad = $('stick'), knob = pad.firstElementChild;
-function aim(e) { const r = pad.getBoundingClientRect(), R = r.width / 2 - 14; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * R}px,${y * R}px)`; stick = l > .18 ? [x, y] : null; if (!stick) halt(); }
-function halt() { if (!me || !me.way.length || gait === 1 && !stickId) return; const w = me.way[0], d = Math.hypot(w.x - me.x, w.y - me.y); if (me.seat < 0 && d > 9) head({ x: me.x + (w.x - me.x) / d * 8, y: me.y + (w.y - me.y) / d * 8 }, -1); }
-function letGo() { if (stickId === null) return; if (stick) { stick = null; halt(); } stickId = null; gait = 1; pad.classList.remove('on'); knob.style.transform = ''; }
+function aim(e) { const r = pad.getBoundingClientRect(), R = r.width / 2 - 14; let x = (e.clientX - r.left - r.width / 2) / R, y = (e.clientY - r.top - r.height / 2) / R; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } knob.style.transform = `translate(${x * R}px,${y * R}px)`; stick = l > .18 ? [x, y] : null; pad.style.setProperty('--turn', x * 95 + 'deg'); if (!stick) halt(); }
+function halt() { if (moon || !me || !me.way.length || gait === 1 && !stickId) return; const w = me.way[0], d = Math.hypot(w.x - me.x, w.y - me.y); if (me.seat < 0 && d > 9) head({ x: me.x + (w.x - me.x) / d * 8, y: me.y + (w.y - me.y) / d * 8 }, -1); }
+function letGo() { if (stickId === null) return; if (stick) { stick = null; halt(); } stickId = null; gait = 1; pad.classList.remove('on'); knob.style.transform = ''; pad.style.setProperty('--turn', '0deg'); }
 pad.addEventListener('pointerdown', e => { if (!me || stickId !== null) return; e.preventDefault(); document.activeElement?.blur?.(); pad.setPointerCapture(e.pointerId); stickId = e.pointerId; running = false; pad.classList.add('on'); aim(e); });
 pad.addEventListener('pointermove', e => { if (e.pointerId === stickId) aim(e); }); for (const k of ['pointerup', 'pointercancel', 'lostpointercapture']) pad.addEventListener(k, e => { if (e.pointerId === stickId) letGo(); });
 pad.addEventListener('contextmenu', e => e.preventDefault()); const padShow = on => { pad.classList.toggle('off', !on); store.set('pad', on); }; padShow(store.get('pad') ?? true);
@@ -271,7 +301,7 @@ function place(o, dt, now) {
   o.hero.update(dt, { speed: o.way.length ? o.speed : 0, run: o.speed > 1.35, dx: o.dx, sit: bend, look: pal && o.speed < .3 ? Math.max(-1, Math.min(1, ((pal.dx0 ?? pal.x) - o.dx0) / 70)) : null, talk: o.talk, listen: pal && now - pal.spoke < 1.6 && now - o.spoke > 1, emote: o.speed > .3 ? null : o.emote || (onStage ? 'dance' : null), since: now - (o.emoteAt || 0), mood: o.mood, sip: o.sipUntil > now, prop: o.prop });
 }
 // 누구를 볼까: 방금 말한 사람, 아니면 가까운 사람
-function partner(o, now) { let best = null, top = 0; for (const p of all()) { if (p === o) continue; const d = dist(o, p); if (d > 5) continue; const v = 2 / (1 + d) + (now - p.spoke < 3 ? 4 : 0) + (p === o.pal ? .5 : 0); if (v > top) { top = v; best = p; } } return o.pal = best; }
+function partner(o, now) { let best = null, top = 0; for (const p of all()) { if (p === o) continue; const d = dist(o, p); if (d > 5) continue; const v = 2 / (1 + d) + (now - p.spoke < 3 ? 4 : 0) + (p === o.mate ? .5 : 0); if (v > top) { top = v; best = p; } } return o.mate = best; }
 
 /* ---------- 이름, 말풍선, 머리 위 표시 ---------- */
 function tags(now) {
@@ -296,7 +326,7 @@ function pins(now) {
   const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const k = far(); g.save(); g.translate(x, y); g.scale(k, k); g.translate(-x, -y); const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); g.restore(); }
 }
 function frame(t) {
-  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
+  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden || moon) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
   if (me) { steer(); for (const o of all()) place(o, dt, now); } else { want.x = MW() / 2 + Math.sin(now * .12) * MW() * .08; want.y = MH() * .5; } follow(dt);
   g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, (vw / 2 - cam.x * cam.z) * dpr, (vh / 2 - cam.y * cam.z) * dpr); g.fillStyle = '#150a28'; g.fillRect(ux(0), uy(0), vw / cam.z, vh / cam.z); world.under(g, now, low);
   if (mark) { const k = 1 + Math.sin(now * 6) * .1; g.strokeStyle = '#fff1dd'; g.lineWidth = 3; g.beginPath(); g.ellipse(mark.x, mark.y, 15 * k, 6.5 * k, 0, 0, 7); g.stroke(); }
@@ -309,12 +339,12 @@ function frame(t) {
 }
 setInterval(() => { // 음성 거리와 안내. 화면이 가려져도 돈다
   if (!me) return; const on = [], wait = []; let ask = false, talk = false;
-  for (const o of people.values()) { const r = voice.tune(o, dist(me, o), ((o.dx0 || 0) - (me.dx0 || 0)) / 420, me.id, ice, blocked.has(o.id)); links.set(o.id, r); ask ||= r.ask; talk ||= voice.levelOf(o.id) > .02; if (r.hear) (o.muted ? wait : on).push(o.name); }
+  for (const o of people.values()) { const D = dist(me, o); const r = voice.tune(o, moon && here(o) ? Math.min(D, 10.8) : D, moon ? moon.side(o) : ((o.dx0 || 0) - (me.dx0 || 0)) / 420, me.id, ice, blocked.has(o.id)); links.set(o.id, r); ask ||= r.ask; talk ||= voice.levelOf(o.id) > .02; if (r.hear && here(o)) (o.muted ? wait : on).push(o.name); }
   voice.relay = ask; sound.duck(talk); { const lv = voice.mic && !voice.muted ? Math.min(1, voice.level() * 9) : 0; $('mic').style.boxShadow = lv > .12 ? `0 0 0 ${(2 + lv * 6).toFixed(1)}px rgba(255,243,224,.75)` : ''; }
   $('who').textContent = `${people.size + 1}명`; if (bus?.readyState !== 1) return;
-  const who = a => a.length > 3 ? `${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명과` : `${a.join(', ')} 님과`; const t = on.length ? (voice.mic && !voice.muted ? `${who(on)} 이야기할 수 있어요` : `${on[0]} 님이 들려요. 내 마이크는 꺼져 있어요`) : wait.length ? `${wait[0]} 님 마이크가 꺼져 있어요` : people.size ? '가까이 가면 목소리가 들려요' : '초대 링크를 보내 친구를 불러 보세요'; if ($('near').textContent !== t) $('near').textContent = t;
+  const who = a => a.length > 3 ? `${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명과` : `${a.join(', ')} 님과`; const t = on.length ? (voice.mic && !voice.muted ? `${who(on)} 이야기할 수 있어요` : `${on[0]} 님이 들려요. 내 마이크는 꺼져 있어요`) : wait.length ? `${wait[0]} 님 마이크가 꺼져 있어요` : people.size && !beside().length ? `${[...people.values()][0].name} 님은 ${moon ? '별빛마을' : MOON.name}에 있어요` : people.size ? '가까이 가면 목소리가 들려요' : '초대 링크를 보내 친구를 불러 보세요'; if ($('near').textContent !== t) $('near').textContent = t;
 }, 200);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && inside) voice.ac?.resume(); }); for (const ev of ['pointerdown', 'touchend', 'click']) addEventListener(ev, () => { if (inside && voice.ac && voice.ac.state !== 'running') voice.ac.resume(); }); // iPhone은 손을 뗄 때만 소리를 다시 켤 수 있다
-window.madang = { world, people, voice, cam, act: doAct, sit: sitToggle, goSeat, goMap, tap, get me() { return me; }, get mapId() { return mapId; }, get lvl() { return lvl; } }; // 점검용
-resize(); addEventListener('resize', () => { const c = me && !loose; resize(); if (c) focus(); });
+window.madang = { goMoon, goStar, get moon() { return moon; }, world, people, voice, cam, act: doAct, sit: sitToggle, goSeat, goMap, tap, get me() { return me; }, get mapId() { return mapId; }, get lvl() { return lvl; } }; // 점검용
+voice.vol = store.get('vVoice') ?? 1; resize(); addEventListener('resize', () => { if (moon) return; const c = me && !loose; resize(); if (c) focus(); });
 const ready = goMap('plaza'); ready.then(() => { requestAnimationFrame(frame); if (world.map) { $('go').textContent = '마이크 켜고 들어가기'; $('go').disabled = $('goQuiet').disabled = false; } else $('go').textContent = '불러오지 못했어요. 새로고침해 주세요'; });

@@ -1,0 +1,98 @@
+// 달빛마을에서 함께 쓰는 도구: 난수, 그림 무늬, 재질, 모양을 모아 한 번에 그리는 묶음
+import * as T from 'three';
+export const rng = s => () => { s |= 0; s = s + 0x6D2B79F5 | 0; let t = Math.imul(s ^ s >>> 15, 1 | s); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+export const clamp = (v, a = 0, b = 1) => v < a ? a : v > b ? b : v, lerp = (a, b, k) => a + (b - a) * k, smooth = (a, b, x) => { x = clamp((x - a) / (b - a)); return x * x * (3 - 2 * x); };
+export const turnTo = (a, b, k) => { let d = (b - a) % 6.283185307; if (d > Math.PI) d -= 6.283185307; if (d < -Math.PI) d += 6.283185307; return a + d * k; };
+const H = (x, y) => { let n = Math.imul(x, 374761393) + Math.imul(y, 668265263) | 0; n = Math.imul(n ^ n >>> 13, 1274126177); return ((n ^ n >>> 16) >>> 0) / 4294967296; };
+export function noise(x, y) { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return lerp(lerp(H(i, j), H(i + 1, j), a), lerp(H(i, j + 1), H(i + 1, j + 1), a), b); }
+export const fbm = (x, y, n = 4) => { let s = 0, a = .5, t = 0; for (let i = 0; i < n; i++) { s += a * noise(x, y); t += a; x = x * 2.03 + 17.1; y = y * 2.03 + 9.7; a *= .5; } return s / t; };
+
+function paint(w, h, f) { const c = document.createElement('canvas'); c.width = w; c.height = h; f(c.getContext('2d'), w, h); return c; }
+function tex(w, h, f, o = {}) { const t = new T.CanvasTexture(paint(w, h, f)); t.wrapS = t.wrapT = o.clamp ? T.ClampToEdgeWrapping : T.RepeatWrapping; t.colorSpace = o.raw ? T.NoColorSpace : T.SRGBColorSpace; t.anisotropy = 4; return t; }
+const speck = (g, w, h, n, a, r = rng(7), big = 2) => { for (let i = 0; i < n; i++) { g.fillStyle = `rgba(${r() < .5 ? '0,0,0' : '255,255,255'},${a * r()})`; const s = 1 + r() * big; const x = r() * w, y = r() * h; g.fillRect(x, y, s, s); } };
+
+export function makeMats() {
+  const m = {}, L = (o) => new T.MeshLambertMaterial({ vertexColors: true, ...o });
+  m.plain = L({}); m.two = L({ side: T.DoubleSide });
+  m.plaster = L({ map: tex(256, 256, (g, w, h) => { g.fillStyle = '#f4f2ee'; g.fillRect(0, 0, w, h); const r = rng(3); for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(${r() < .5 ? '150,135,115' : '255,255,255'},${.05 * r()})`; g.beginPath(); g.ellipse(r() * w, r() * h, 10 + r() * 40, 6 + r() * 20, r() * 3, 0, 7); g.fill(); } speck(g, w, h, 1500, .05); }) }); m.plaster.k = .25;
+  m.roof = L({ map: tex(256, 256, (g, w, h) => { const r = rng(5); g.fillStyle = '#8f8a86'; g.fillRect(0, 0, w, h); for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const X = x * 32, Y = y * 32, v = 205 + r() * 50 | 0, q = g.createLinearGradient(X, 0, X + 32, 0); q.addColorStop(0, `rgb(${v * .55},${v * .55},${v * .55})`); q.addColorStop(.45, `rgb(${v},${v},${v})`); q.addColorStop(1, `rgb(${v * .5},${v * .5},${v * .5})`); g.fillStyle = q; g.beginPath(); g.roundRect(X + 1, Y - 6, 30, 36, 12); g.fill(); g.fillStyle = 'rgba(0,0,0,.25)'; g.fillRect(X, Y + 28, 32, 3); } }) }); m.roof.k = .42;
+  m.stone = L({ map: tex(512, 512, (g, w, h) => { const r = rng(9); g.fillStyle = '#a99f92'; g.fillRect(0, 0, w, h); for (let y = 0; y < 10; y++) { let x = -r() * 40; while (x < w) { const W = 38 + r() * 34, v = 214 + r() * 40, c = `rgb(${v},${v * .97},${v * .92})`; for (const o of [0, w]) { g.fillStyle = c; g.beginPath(); g.roundRect(x + o * 0 + 2, y * 51.2 + 2, Math.min(W, w - x + 20) - 3, 48, 9); g.fill(); } x += W; } } speck(g, w, h, 5000, .07); }) }); m.stone.k = .2;
+  m.wood = L({ map: tex(256, 256, (g, w, h) => { const r = rng(4); for (let i = 0; i < 8; i++) { const v = 190 + r() * 60; g.fillStyle = `rgb(${v},${v},${v})`; g.fillRect(0, i * 32, w, 32); for (let k = 0; k < 9; k++) { g.fillStyle = `rgba(0,0,0,${.03 + .07 * r()})`; g.fillRect(0, i * 32 + r() * 32, w, 1 + r()); } g.fillStyle = 'rgba(30,20,10,.55)'; g.fillRect(0, i * 32, w, 2); } }) }); m.wood.k = .5;
+  m.road = L({ map: tex(256, 256, (g, w, h) => { g.fillStyle = '#8d8f95'; g.fillRect(0, 0, w, h); speck(g, w, h, 9000, .16, rng(2), 1.5); }) }); m.road.k = .2;
+  m.rock = L({ map: tex(256, 256, (g, w, h) => { const im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const u = x / w, v = y / h, f = (a, b) => fbm(a * 7, b * 7), n = lerp(lerp(f(u, v), f(u - 1, v), u), lerp(f(u, v - 1), f(u - 1, v - 1), u), v), c = 130 + n * 150, i = (y * w + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = c; im.data[i + 3] = 255; } g.putImageData(im, 0, 0); }) }); m.rock.k = .16;
+  for (const k of ['road', 'rock', 'wood', 'stone', 'roof', 'plaster']) m[k].color.setScalar({ road: 1.7, rock: 1.5, wood: 1.35, stone: 1.25, roof: 1.5, plaster: 1.12 }[k]);
+  m.shop = L({ map: windows(), vertexColors: true }); m.shop.k = 0;
+  m.glass = new T.MeshStandardMaterial({ color: '#bfe3ee', roughness: .05, metalness: .1, transparent: true, opacity: .32, depthWrite: false, side: T.DoubleSide });
+  m.gold = new T.MeshStandardMaterial({ vertexColors: true, roughness: .28, metalness: .75 }); m.metal = new T.MeshStandardMaterial({ vertexColors: true, roughness: .4, metalness: .5 });
+  m.paint = new T.MeshStandardMaterial({ vertexColors: true, roughness: .32, metalness: .12, side: T.DoubleSide }); m.lit = new T.MeshBasicMaterial({ vertexColors: true });
+  const wind = m.wind = { value: 0 }, leafy = map => { const a = new T.MeshLambertMaterial({ map, vertexColors: true, alphaTest: .42, side: T.DoubleSide, color: new T.Color(1.62, 1.55, 1.6) }); a.onBeforeCompile = s => { s.uniforms.uT = wind; s.vertexShader = 'uniform float uT;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+#ifdef USE_INSTANCING
+ float ph=instanceMatrix[3].x*.31+instanceMatrix[3].z*.23;
+#else
+ float ph=position.x*.31+position.z*.23;
+#endif
+ transformed.x+=sin(uT*1.5+ph+position.y*.4)*.028*clamp(position.y,0.,5.);transformed.z+=sin(uT*1.15+ph*1.7)*.02*clamp(position.y,0.,5.);`); // 잎은 양면 모두 바깥쪽 빛을 받는다
+    s.fragmentShader = s.fragmentShader.replace('float faceDirection = gl_FrontFacing ? 1.0 : - 1.0;', 'float faceDirection = 1.0;').replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\n normal=normalize(vNormal);'); }; return a; };
+  const cluster = (f, n, sd) => tex(256, 256, (g, w, h) => { const r = rng(sd); g.clearRect(0, 0, w, h); for (let i = 0; i < n; i++) { const a = r() * 7, d = Math.sqrt(r()) * 112; g.save(); g.translate(128 + Math.cos(a) * d, 128 + Math.sin(a) * d); g.rotate(r() * 7); f(g, r, 1 - d / 128); g.restore(); } }, { clamp: true });
+  m.pine = leafy(cluster((g, r) => { const v = 150 + r() * 105; g.strokeStyle = `rgb(${v * .82},${v},${v * .72})`; g.lineWidth = 2.6; for (let k = -5; k <= 5; k++) { g.beginPath(); g.moveTo(0, 0); g.lineTo(Math.sin(k * .2) * 27, -Math.cos(k * .2) * 27); g.stroke(); } }, 190, 11));
+  m.leaf = leafy(cluster((g, r) => { const v = 150 + r() * 105; g.fillStyle = `rgb(${v * .86},${v},${v * .7})`; g.beginPath(); g.ellipse(0, 0, 6.5, 13, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(0,40,0,.18)'; g.beginPath(); g.moveTo(0, -12); g.lineTo(0, 12); g.stroke(); }, 300, 12));
+  m.bloom = leafy(cluster((g, r, k) => { if (r() < .2) { g.fillStyle = `rgb(${90 + r() * 40},${150 + r() * 40},85)`; g.beginPath(); g.ellipse(0, 0, 8, 15, 0, 0, 7); g.fill(); return; } const v = 205 + r() * 50; g.fillStyle = `rgb(${v},${v},${v})`; for (let a = 0; a < 5; a++) { g.rotate(1.2566); g.beginPath(); g.ellipse(0, 7, 5, 7, 0, 0, 7); g.fill(); } g.fillStyle = 'rgb(255,232,150)'; g.beginPath(); g.arc(0, 0, 3, 0, 7); g.fill(); }, 130, 13));
+  m.blade = leafy(tex(128, 128, (g, w, h) => { const r = rng(14); for (let i = 0; i < 46; i++) { const x = 8 + r() * 112, v = 150 + r() * 100; g.strokeStyle = `rgb(${v * .85},${v},${v * .6})`; g.lineWidth = 2.5 + r() * 2; g.beginPath(); g.moveTo(x, h); g.quadraticCurveTo(x, h * .6, x + (r() - .5) * 46, h * (.08 + r() * .4)); g.stroke(); } }, { clamp: true }));
+  return m;
+}
+// 창과 문 무늬 4x4칸: 0 창, 1 아치창, 2 문, 3 진열창(빵), 4 진열창(꽃), 5 진열창(커피), 6 덧창, 7 줄무늬 차양(분홍) 8 차양(민트) 9 메뉴판
+function windows() {
+  return tex(1024, 1024, (g) => {
+    const cell = (i, f) => { g.save(); g.translate(i % 4 * 256, (i / 4 | 0) * 256); g.beginPath(); g.rect(0, 0, 256, 256); g.clip(); f(); g.restore(); }, r = rng(21), F = (c, x, y, w, h, q = 0) => { g.fillStyle = c; g.beginPath(); g.roundRect(x, y, w, h, q); g.fill(); };
+    const pane = (x, y, w, h, warm) => { const q = g.createLinearGradient(0, y, 0, y + h); q.addColorStop(0, warm ? '#ffdf9e' : '#9cc4d6'); q.addColorStop(1, warm ? '#c98a4b' : '#5b7f93'); g.fillStyle = q; g.fillRect(x, y, w, h); g.fillStyle = 'rgba(255,255,255,.25)'; g.beginPath(); g.moveTo(x, y); g.lineTo(x + w * .5, y); g.lineTo(x, y + h * .6); g.fill(); };
+    g.fillStyle = '#e9dcc6'; g.fillRect(0, 0, 1024, 1024);
+    cell(0, () => { F('#8a5f3f', 0, 0, 256, 256); pane(18, 18, 220, 220); F('#8a5f3f', 122, 0, 12, 256); F('#8a5f3f', 0, 120, 256, 12); });
+    cell(1, () => { F('#e9dcc6', 0, 0, 256, 256); g.fillStyle = '#7b5236'; g.beginPath(); g.moveTo(8, 256); g.lineTo(8, 128); g.arc(128, 128, 120, Math.PI, 0); g.lineTo(248, 256); g.fill(); g.save(); g.beginPath(); g.moveTo(24, 240); g.lineTo(24, 128); g.arc(128, 128, 104, Math.PI, 0); g.lineTo(232, 240); g.clip(); pane(0, 0, 256, 256, 1); g.restore(); F('#7b5236', 122, 10, 12, 246); F('#7b5236', 14, 122, 228, 10); });
+    cell(2, () => { F('#c9b596', 0, 0, 256, 256); g.fillStyle = '#6f8f7c'; g.beginPath(); g.moveTo(26, 256); g.lineTo(26, 110); g.arc(128, 110, 102, Math.PI, 0); g.lineTo(230, 256); g.fill(); for (let i = 0; i < 2; i++) F('#5c7a69', 48 + i * 86, 100, 74, 130, 8); F('#e8c46a', 120, 160, 14, 14, 7); });
+    const shelf = (f) => { F('#7b5236', 0, 0, 256, 256); const q = g.createRadialGradient(128, 90, 10, 128, 120, 170); q.addColorStop(0, '#ffe4a8'); q.addColorStop(1, '#b0713a'); g.fillStyle = q; g.fillRect(10, 10, 236, 236); for (let y = 0; y < 3; y++) { F('#8a5a34', 10, 82 + y * 72, 236, 9); for (let i = 0; i < 7; i++) f(24 + i * 32, 82 + y * 72, y); } };
+    cell(3, () => shelf((x, y) => { g.fillStyle = `hsl(${28 + r() * 12},${60 + r() * 15}%,${48 + r() * 18}%)`; g.beginPath(); g.ellipse(x + 8, y - 11, 15, 12, 0, 0, 7); g.fill(); g.strokeStyle = 'rgba(255,240,200,.6)'; g.lineWidth = 3; g.beginPath(); g.moveTo(x, y - 14); g.lineTo(x + 14, y - 10); g.stroke(); }));
+    cell(4, () => shelf((x, y) => { F('#dfe7ea', x, y - 20, 18, 20, 3); for (let k = 0; k < 5; k++) { g.fillStyle = `hsl(${[330, 345, 48, 280, 15][r() * 5 | 0]},80%,72%)`; g.beginPath(); g.arc(x + r() * 22 - 2, y - 24 - r() * 20, 8, 0, 7); g.fill(); } }));
+    cell(5, () => shelf((x, y) => { F(['#fff5e6', '#e7b6a0', '#9fc4b8'][r() * 3 | 0], x, y - 22, 20, 22, 4); g.strokeStyle = '#fff5e6'; g.lineWidth = 3; g.beginPath(); g.arc(x + 22, y - 12, 6, -1.5, 1.5); g.stroke(); }));
+    cell(6, () => { F('#7fa39a', 0, 0, 256, 256); for (let i = 0; i < 12; i++) F(i % 2 ? '#6e9188' : '#8cb0a7', 12, 10 + i * 20, 232, 16, 4); });
+    for (const [i, c] of [[7, '#e98a9c'], [8, '#7fbfae']]) cell(i, () => { for (let k = 0; k < 8; k++) F(k % 2 ? '#fff6ea' : c, k * 32, 0, 32, 256); });
+    cell(9, () => { F('#7b5236', 0, 0, 256, 256, 8); F('#2f3b36', 16, 16, 224, 224); g.fillStyle = '#f6eedb'; g.font = '700 40px serif'; g.textAlign = 'center'; g.fillText('MENU', 128, 68); for (let i = 0; i < 5; i++) F('rgba(246,238,219,.7)', 46, 98 + i * 26, 100 + r() * 60, 6, 3); });
+    cell(10, () => { F('#f3ead8', 0, 0, 256, 256); });
+    cell(11, () => { const q = g.createLinearGradient(0, 0, 0, 256); q.addColorStop(0, '#fff4c9'); q.addColorStop(1, '#ffc873'); g.fillStyle = q; g.fillRect(0, 0, 256, 256); });
+  });
+}
+export function board(lines, bg = '#fff6e8', ink = '#5b3b2a', w = 512, h = 128) { const t = tex(w, h, (g) => { g.fillStyle = bg; g.beginPath(); g.roundRect(0, 0, w, h, 18); g.fill(); g.strokeStyle = ink; g.lineWidth = 8; g.beginPath(); g.roundRect(8, 8, w - 16, h - 16, 14); g.stroke(); g.fillStyle = ink; g.textAlign = 'center'; g.textBaseline = 'middle'; [].concat(lines).forEach((s, i, a) => { let z = h / a.length * .62; do { g.font = `800 ${z}px "Pretendard","Apple SD Gothic Neo","Noto Sans KR",system-ui,sans-serif`; z -= 2; } while (g.measureText(s).width > w - 60 && z > 12); g.fillText(s, w / 2, h * (i + .5) / a.length + 3); }); }, { clamp: true }); return new T.MeshLambertMaterial({ map: t }); }
+
+/* ---------- 모양 묶음: 재질마다 하나로 합쳐 그리기 횟수를 줄인다 ---------- */
+const UNIT = new Map(), unit = (k, f) => { if (!UNIT.has(k)) UNIT.set(k, f()); return UNIT.get(k); };
+const v = new T.Vector3(), n = new T.Vector3(), q = new T.Quaternion(), e = new T.Euler(), s1 = new T.Vector3(), col = new T.Color();
+export class Batch {
+  constructor(mats) { this.mats = mats; this.parts = new Map(); this.stack = [new T.Matrix4()]; this.m = this.stack[0]; }
+  at(x, y, z, ry = 0, f, rx = 0, rz = 0, s = 1) { const m = new T.Matrix4().compose(v.set(x, y, z), q.setFromEuler(e.set(rx, ry, rz, 'YXZ')), s1.setScalar(s)); m.premultiply(this.m); const o = this.m; this.m = m; f(this); this.m = o; return this; }
+  // geo를 현재 자리에 놓는다. uv가 있으면 [칸 x, 칸 y](창 무늬 4x4칸)
+  put(mat, geo, color = '#fff', px = 0, py = 0, pz = 0, o = {}) {
+    let p = this.parts.get(mat); if (!p) this.parts.set(mat, p = { pos: [], nor: [], uv: [], col: [], idx: [], n: 0 });
+    const M = new T.Matrix4().compose(new T.Vector3(px, py, pz), new T.Quaternion().setFromEuler(new T.Euler(o.rx || 0, o.ry || 0, o.rz || 0, 'YXZ')), new T.Vector3(o.sx ?? 1, o.sy ?? 1, o.sz ?? 1)), L = M.clone(); M.premultiply(this.m); const N = new T.Matrix3().getNormalMatrix(M), NL = new T.Matrix3().getNormalMatrix(L);
+    const P = geo.attributes.position, Q = geo.attributes.normal, U = geo.attributes.uv, C = geo.attributes.color, k = this.mats[mat]?.k ?? 1, flip = M.determinant() < 0; col.set(color); const cr = col.r, cg = col.g, cb = col.b;
+    for (let i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i); s1.copy(v).applyMatrix4(L); v.applyMatrix4(M); p.pos.push(v.x, v.y, v.z); n.fromBufferAttribute(Q, i); const ln = e.set(0, 0, 0) && new T.Vector3().copy(n).applyMatrix3(NL); n.applyMatrix3(N).normalize(); p.nor.push(n.x, n.y, n.z);
+      if (o.cell != null) p.uv.push((o.cell % 4 + .01 + (U ? U.getX(i) : 0) * .98 * (o.ru || 1)) / 4, 1 - ((o.cell / 4 | 0) + .01 + (1 - (U ? U.getY(i) : 0)) * .98) / 4); else if (o.uv || !this.mats[mat]?.map || this.mats[mat].k === undefined) p.uv.push(U ? U.getX(i) * (o.ru || 1) : 0, U ? U.getY(i) * (o.rv || 1) : 0); else { const a = Math.abs(ln.x), b = Math.abs(ln.y), c = Math.abs(ln.z); if (b >= a && b >= c) p.uv.push(s1.x * k, s1.z * k); else if (a > c) p.uv.push(s1.z * k, s1.y * k); else p.uv.push(s1.x * k, s1.y * k); }
+      if (C) p.col.push(C.getX(i) * cr, C.getY(i) * cg, C.getZ(i) * cb); else p.col.push(cr, cg, cb);
+    }
+    const I = geo.index; if (I) for (let i = 0; i < I.count; i += 3) { const a = I.getX(i) + p.n, b = I.getX(i + 1) + p.n, c = I.getX(i + 2) + p.n; flip ? p.idx.push(a, c, b) : p.idx.push(a, b, c); } else for (let i = 0; i < P.count; i += 3) p.idx.push(p.n + i, p.n + i + (flip ? 2 : 1), p.n + i + (flip ? 1 : 2)); p.n += P.count; return this;
+  }
+  box(mat, w, h, d, c, x = 0, y = 0, z = 0, o = {}) { return this.put(mat, unit('box', () => new T.BoxGeometry()), c, x, y, z, { ...o, sx: w, sy: h, sz: d }); }
+  rbox(mat, w, h, d, r, c, x = 0, y = 0, z = 0, o) { return this.put(mat, unit(`rb${w},${h},${d},${r}`, () => rounded(w, h, d, r)), c, x, y, z, o); }
+  cyl(mat, r0, r1, h, c, x = 0, y = 0, z = 0, o = {}) { return this.put(mat, unit(`cy${(r0 / r1 || 0).toFixed(3)},${o.seg || 12},${!!o.open}`, () => new T.CylinderGeometry(r0 > r1 ? 1 : r0 / r1, r0 > r1 ? r1 / r0 : 1, 1, o.seg || 12, 1, !!o.open)), c, x, y, z, { ...o, sx: Math.max(r0, r1), sz: Math.max(r0, r1), sy: h }); }
+  ball(mat, r, c, x = 0, y = 0, z = 0, o = {}) { const S = [].concat(r); return this.put(mat, unit('ball' + (o.seg || 14), () => new T.SphereGeometry(1, o.seg || 14, (o.seg || 14) * .7 | 0)), c, x, y, z, { ...o, sx: S[0], sy: S[1] ?? S[0], sz: S[2] ?? S[0] }); }
+  quad(mat, w, h, c, x, y, z, o = {}) { return this.put(mat, unit('quad', () => new T.PlaneGeometry()), c, x, y, z, { ...o, sx: w, sy: h }); }
+  beam(mat, a, b, r, c, o = {}) { const A = new T.Vector3(...a), B = new T.Vector3(...b), d = B.clone().sub(A), l = d.length(), Q = new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), d.normalize()), E = new T.Euler().setFromQuaternion(Q, 'YXZ'); A.add(B).multiplyScalar(.5); return (o.sq ? this.box(mat, r * 2, l, r * 2, c, A.x, A.y, A.z, { rx: E.x, ry: E.y, rz: E.z }) : this.cyl(mat, r, r, l, c, A.x, A.y, A.z, { seg: 7, ...o, rx: E.x, ry: E.y, rz: E.z })); }
+  tube(mat, pts, r, c, o = {}) { const cv = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(...p)), !!o.closed); return this.put(mat, new T.TubeGeometry(cv, o.n || pts.length * 5, r, o.seg || 7, !!o.closed), c); }
+  ring(mat, R, r, c, x = 0, y = 0, z = 0, o = {}) { return this.put(mat, new T.TorusGeometry(R, r, o.seg || 7, o.n || 36, o.arc || Math.PI * 2), c, x, y, z, o); }
+  // 잎 덩어리: 바깥을 향한 잎 카드 여러 장
+  puff(mat, r, c, x, y, z, k = 12, rand = Math.random, flat = .75) { const g = unit('card', () => new T.PlaneGeometry(1, 1)); for (let i = 0; i < k; i++) { const a = rand() * 7, u = rand() * 1.7 - .7, w = Math.sqrt(Math.max(0, 1 - u * u)), dx = Math.cos(a) * w, dy = u * flat, dz = Math.sin(a) * w, s = r * (1 + rand() * .5), j = .82 + rand() * .3 + dy * .22; col.set(c).multiplyScalar(j); const cc = '#' + col.getHexString(); const at = this.parts.get(mat)?.nor.length || 0; this.put(mat, g, cc, x + dx * r * .62, y + dy * r * .62, z + dz * r * .62, { sx: s, sy: s, rx: (rand() - .5) * 1.4, ry: rand() * 7, rz: rand() * 7, uv: 1 }); const N = this.parts.get(mat).nor; for (let q = at; q < N.length; q += 3) { const l = Math.hypot(dx, dy + .35, dz); N[q] = dx / l; N[q + 1] = (dy + .35) / l; N[q + 2] = dz / l; } } return this; }
+  geo(mat) { const p = this.parts.get(mat); if (!p) return null; const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p.pos, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(p.nor, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(p.uv, 2)); g.setAttribute('color', new T.Float32BufferAttribute(p.col, 3)); g.setIndex(p.idx); g.computeBoundingSphere(); return g; }
+  build(o = {}) { const G = new T.Group(); for (const k of this.parts.keys()) { const M = new T.Mesh(this.geo(k), this.mats[k]); M.castShadow = o.shadow !== false && k !== 'glass' && k !== 'lit'; M.receiveShadow = k !== 'glass' && k !== 'lit'; if (k === 'glass') M.renderOrder = 3; M.name = k; G.add(M); } return G; }
+}
+function rounded(w, h, d, r) { const g = new T.BoxGeometry(w, h, d, 4, 4, 4), P = g.attributes.position, N = g.attributes.normal, a = [w / 2 - r, h / 2 - r, d / 2 - r], map = (x, W, i) => { const t = x / W * 2; return Math.abs(t) > .9 ? Math.sign(t) * W / 2 : Math.abs(t) > .3 ? Math.sign(t) * Math.max(0, a[i]) : 0; }; for (let i = 0; i < P.count; i++) { v.set(map(P.getX(i), w, 0), map(P.getY(i), h, 1), map(P.getZ(i), d, 2)); s1.set(clamp(v.x, -a[0], a[0]), clamp(v.y, -a[1], a[1]), clamp(v.z, -a[2], a[2])); n.copy(v).sub(s1); if (n.lengthSq() < 1e-9) n.fromBufferAttribute(N, i); else { n.normalize(); if (v.distanceTo(s1) > r * 1.01) v.copy(s1).addScaledVector(n, r); } P.setXYZ(i, v.x, v.y, v.z); N.setXYZ(i, n.x, n.y, n.z); } return g; }
+// 두 방향으로 나눈 곡면. f(u,v)가 [x,y,z]를 준다
+export function sheetGeo(f, nu, nv) { const g = new T.PlaneGeometry(1, 1, nu, nv), P = g.attributes.position; for (let j = 0, i = 0; j <= nv; j++) for (let k = 0; k <= nu; k++, i++) P.setXYZ(i, ...f(k / nu, j / nv)); g.computeVertexNormals(); return g; }

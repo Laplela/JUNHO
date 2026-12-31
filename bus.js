@@ -72,7 +72,8 @@ export class RoomBus {
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
     const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
-    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 8), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 15, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, go: n(p.go, 0, 1e9), dur: n(p.dur, 0, 30), ts: n(p.ts, 0, 1e12) };
+    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 8), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 15, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, go: n(p.go, 0, 1e9), dur: n(p.dur, 0, 30), ts: n(p.ts, 0, 1e12), w: p.w === 'moon' ? 'moon' : '', pal: str(p.pal, 16) };
+    if (o.w && Array.isArray(p.m) && p.m.length >= 11 && p.m.length <= 16 && p.m.every(Number.isFinite)) o.m = p.m;
     if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
     return o;
   }
@@ -99,10 +100,11 @@ export class RoomBus {
       known.at = Date.now();
       if (!this.joined) return;
       if (m.t === 'signal') this.emit({ t: 'signal', from: id, data: m.data });
+      else if (m.t === 'moon' && m.d && typeof m.d === 'object' && this.calm(known, 60, 'mo')) this.emit({ t: 'moon', from: id, d: m.d });
       else if ((m.t === 'chat' || m.t === 'act') && this.calm(known)) this.emit({ t: m.t, from: id, text: String(m.text ?? '').slice(0, 200), k: String(m.k ?? '').slice(0, 12), dm: !!m.dm });
     }
   }
-  calm(k) { const now = Date.now(); k.log = (k.log || []).filter(t => now - t < 5000); k.log.push(now); return k.log.length <= 12; } // 도배 방지
+  calm(k, max = 12, key = 'log') { const now = Date.now(); k[key] = (k[key] || []).filter(t => now - t < 5000); k[key].push(now); return k[key].length <= max; } // 도배 방지
   drop(id) { this.people.delete(id); if (this.joined) this.emit({ t: 'exit', id }); }
   send(text) {
     if (text === 'ping' || this.readyState !== 1) return;
@@ -111,6 +113,7 @@ export class RoomBus {
     else if (!this.joined) return;
     else if (m.t === 'state') { this.me = this.clean({ ...this.me, ...m.p }, this.id); this.post('all', { t: 'at', p: this.me }); }
     else if (m.t === 'chat' || m.t === 'act') this.post(m.to && this.people.has(m.to) ? m.to : 'all', { t: m.t, text: m.text, k: m.k, dm: !!m.to });
+    else if (m.t === 'moon') this.post(m.to && this.people.has(m.to) ? m.to : 'all', { t: 'moon', d: m.d });
     else if (m.t === 'signal' && this.people.has(m.to)) this.post(m.to, { t: 'signal', data: m.data });
   }
   join(m) {

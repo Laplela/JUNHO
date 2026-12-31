@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <title>별빛마을</title>
-<meta name="description" content="해 질 무렵의 작은 마을. 광장, 카페, 캠핑장, 클럽, 해변에서 친구와 나란히 앉아 말과 글로 이야기해요.">
+<meta name="description" content="해 질 무렵의 작은 마을. 별빛마을에서 나란히 앉아 이야기하고, 아침의 달빛마을에서 함께 드라이브와 놀이공원을 즐겨요.">
 <link rel="canonical" href="https://laplela.github.io/JUNHO/">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
@@ -13,8 +13,8 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=st7">
-<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st7","./town.js":"./town.js?v=st7","./bus.js":"./bus.js?v=st7","./voice.js":"./voice.js?v=st7","./sound.js":"./sound.js?v=st7"}}</script>
+<link rel="stylesheet" href="style.css?v=st8">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st8","./town.js":"./town.js?v=st8","./bus.js":"./bus.js?v=st8","./voice.js":"./voice.js?v=st8","./sound.js":"./sound.js?v=st8","./moon.js":"./moon.js?v=st8","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st8","./moon/kit.js":"./moon/kit.js?v=st8","./moon/land.js":"./moon/land.js?v=st8","./moon/scene.js":"./moon/scene.js?v=st8","./moon/places.js":"./moon/places.js?v=st8","./moon/park.js":"./moon/park.js?v=st8","./moon/body.js":"./moon/body.js?v=st8","./moon/cars.js":"./moon/cars.js?v=st8","./moon/audio.js":"./moon/audio.js?v=st8"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -24,6 +24,7 @@
 <header id="top" class="in" hidden>
   <button id="mapBtn"><b id="mapName"></b><small id="mapTag"></small></button>
   <span class="gap"></span>
+  <button id="vill" aria-label="마을 이동" title="마을 이동"><svg viewBox="0 0 24 24"><path d="M3.500 20V11L8 7l4.500 4v9zM12.500 20h8v-6.500L16.500 10l-4 3.500M7 20v-4h2.500v4"/><path d="M19 3a3 3 0 1 0 2 4.500A2.500 2.500 0 0 1 19 3z"/></svg></button>
   <button id="who" aria-label="참가자"></button>
   <button id="share">초대</button>
   <button id="set" aria-label="설정"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/></svg></button>
@@ -56,6 +57,6 @@
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=st7"></script>
+<script type="module" src="main.js?v=st8"></script>
 </body>
 </html>
