@@ -13,8 +13,8 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=st11">
-<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st11","./town.js":"./town.js?v=st11","./bus.js":"./bus.js?v=st11","./account.js":"./account.js?v=st11","./room.js":"./room.js?v=st11","./voice.js":"./voice.js?v=st11","./sound.js":"./sound.js?v=st11","./moon.js":"./moon.js?v=st11","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st11","./moon/kit.js":"./moon/kit.js?v=st11","./moon/land.js":"./moon/land.js?v=st11","./moon/scene.js":"./moon/scene.js?v=st11","./moon/places.js":"./moon/places.js?v=st11","./moon/park.js":"./moon/park.js?v=st11","./moon/body.js":"./moon/body.js?v=st11","./moon/cars.js":"./moon/cars.js?v=st11","./moon/audio.js":"./moon/audio.js?v=st11"}}</script>
+<link rel="stylesheet" href="style.css?v=st12">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st12","./town.js":"./town.js?v=st12","./bus.js":"./bus.js?v=st12","./gear.js":"./gear.js?v=st12","./moon/wear.js":"./moon/wear.js?v=st12","./account.js":"./account.js?v=st12","./room.js":"./room.js?v=st12","./voice.js":"./voice.js?v=st12","./sound.js":"./sound.js?v=st12","./moon.js":"./moon.js?v=st12","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st12","./moon/kit.js":"./moon/kit.js?v=st12","./moon/land.js":"./moon/land.js?v=st12","./moon/scene.js":"./moon/scene.js?v=st12","./moon/places.js":"./moon/places.js?v=st12","./moon/park.js":"./moon/park.js?v=st12","./moon/body.js":"./moon/body.js?v=st12","./moon/cars.js":"./moon/cars.js?v=st12","./moon/audio.js":"./moon/audio.js?v=st12"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -48,13 +48,14 @@
 <section id="sheet" hidden><div class="card"><div class="head"><h2 id="sheetT"></h2><button id="sheetX" aria-label="닫기">닫기</button></div><div id="sheetB"></div></div></section>
 
 <form id="join" onsubmit="return false">
-  <button type="button" id="back" data-in="make open enter" hidden aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>뒤로</button>
+  <button type="button" id="back" data-in="make open enter find pw pals" hidden aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>뒤로</button>
   <h1 id="roomT">별빛마을</h1>
   <p id="roomS"></p>
-  <div data-in="login signup" hidden>
+  <div data-in="login signup find pw" hidden>
     <div id="acc">
-      <label for="uid">아이디</label><input id="uid" name="uid" class="txt" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="영문, 숫자, 한글 3~16자">
-      <div class="duo"><div><label for="upw">비밀번호</label><input id="upw" name="upw" type="password" class="txt" maxlength="64" autocomplete="current-password" placeholder="8자 이상"></div>
+      <div id="idBox"><label for="uid">아이디</label><input id="uid" name="uid" class="txt" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="영문, 숫자, 한글 3~16자"><button id="idChk" type="button" hidden>중복 확인</button><small id="idMsg" role="status"></small></div>
+      <div id="codeBox" hidden><label for="ucode">복구 코드</label><input id="ucode" name="ucode" class="txt" maxlength="24" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="XXXX-XXXX-XXXX-XXXX"></div>
+      <div class="duo"><div><label for="upw" id="upwL">비밀번호</label><input id="upw" name="upw" type="password" class="txt" maxlength="64" autocomplete="current-password" placeholder="8자 이상"></div>
       <div id="pw2"><label for="upw2">비밀번호 확인</label><input id="upw2" name="upw2" type="password" class="txt" maxlength="64" autocomplete="new-password" placeholder="한 번 더"></div></div>
     </div>
     <div data-in="signup" hidden>
@@ -62,22 +63,28 @@
       <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
     </div>
     <button id="main" type="submit">로그인</button>
+    <button id="toFind" type="button" class="flat" data-in="login" hidden>비밀번호 찾기</button>
+    <div id="mine2" class="duo" hidden><button id="bPw" type="button">비밀번호 바꾸기</button><button id="bCode" type="button">복구 코드 새로 받기</button></div>
     <button id="toUp" type="button" class="flat" data-in="login" hidden>처음이에요. 회원가입</button>
-    <div data-in="signup" hidden><p class="hint">비밀번호는 저장하지 않아서 잊으면 찾을 수 없어요. 다른 사이트와 같은 비밀번호는 쓰지 마세요.</p><button id="toIn" type="button" class="flat">이미 가입했어요. 로그인</button></div>
+    <div data-in="signup" hidden><p class="hint">가입하면 비밀번호를 찾을 때 쓸 복구 코드를 드려요. 다른 사이트와 같은 비밀번호는 쓰지 마세요.</p><button id="toIn" type="button" class="flat">이미 가입했어요. 로그인</button></div>
   </div>
   <div data-in="home" hidden>
-    <div class="hi"><img id="hiA" alt=""><div><b id="hiN"></b><small id="hiI"></small></div><button id="bMe" type="button">내 정보</button><button id="bOut" type="button">로그아웃</button></div>
+    <div class="hi"><canvas id="hiA" class="mug" width="110" height="130"></canvas><div><b id="hiN"></b><small id="hiI"></small></div><button id="bMe" type="button">내 정보</button><button id="bOut" type="button">로그아웃</button></div>
     <div id="invs"></div>
     <div class="big"><button id="bOpen" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4l9-2v20zM14 5h5v16M3 21h18M11 12v.500"/></svg><b>방 열기</b><small>지금 열려 있는 방 보기</small></button><button id="bMake" type="button"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3zM12 11v6M9 14h6"/></svg><b>방 제작하기</b><small>내 방을 새로 만들기</small></button></div>
+    <div class="tri"><button id="bShop" type="button"><b>상점</b><small>모두 무료</small></button><button id="bBag" type="button"><b>인벤토리</b><small>착용하기</small></button><button id="bPals" type="button"><b>친구</b><small id="palN"></small></button></div>
+    <button id="needCode" type="button" class="flat" hidden>비밀번호 찾기용 복구 코드를 아직 안 받았어요. 받기</button>
   </div>
   <div data-in="open" hidden><div id="rooms"></div></div>
+  <div data-in="pals" hidden><div id="palL"></div></div>
+  <div data-in="code" hidden><p id="codeT" class="code"></p><div class="duo"><button id="codeCopy" type="button">복사하기</button><button id="codeSave" type="button">파일로 저장</button></div><p class="hint">이 화면을 닫으면 다시 볼 수 없어요. 이 코드를 아는 사람은 계정을 열 수 있으니 혼자만 보관하세요.</p><button id="codeOk" type="button" class="solid">보관했어요</button></div>
   <div id="mk" data-in="make" hidden>
     <div><label for="rname">방 이름</label><input id="rname" name="rname" class="txt" maxlength="16" autocomplete="off" placeholder="내 방"></div>
     <div><label for="rpw">비밀번호</label><input id="rpw" name="rpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="없음"></div>
     <div><label for="rmap">시작맵</label><select id="rmap" name="rmap" class="txt"></select></div>
   </div>
   <div data-in="make enter" hidden>
-    <div id="pv"><img id="pvM" alt="시작맵 미리보기"><div class="pvw"><span id="pvN"></span><img id="pvA" alt="내 모습"></div><p><b id="pvT"></b><small id="pvS"></small></p></div>
+    <div id="pv"><img id="pvM" alt="시작맵 미리보기"><div class="pvw"><span id="pvN"></span><canvas id="pvA" width="260" height="320"></canvas></div><p><b id="pvT"></b><small id="pvS"></small></p></div>
     <div id="pwBox" hidden><label for="jpw">방 비밀번호</label><input id="jpw" name="jpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
     <button id="go" type="submit">마이크 켜고 들어가기</button>
     <button id="goQuiet" type="submit" value="quiet">마이크 없이 들어가기</button>
@@ -85,6 +92,6 @@
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=st11"></script>
+<script type="module" src="main.js?v=st12"></script>
 </body>
 </html>

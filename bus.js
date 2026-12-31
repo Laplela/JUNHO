@@ -1,6 +1,7 @@
 // 서버 대신 공개 MQTT 중개 서버로 같은 방 사람끼리 신호를 주고받는다.
 // 내용은 방 코드에서 만든 키로 암호화한다. 음성은 직접 연결이 막힌 사람에게만 이 경로로 보낸다(역시 암호화).
 // WebSocket과 같은 모양(readyState, send, close, onopen/onmessage/onclose)이라 화면 코드는 그대로 쓴다.
+import { okGear } from './gear.js';
 import { checkCard, checkCfg, allowed, rawKey, doorKey, locked } from './room.js';
 export const BROKERS = window.TEST_BROKERS || ['wss://broker.emqx.io:8084/mqtt', 'wss://broker.hivemq.com:8884/mqtt'];
 const ICE = [{ urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] }];
@@ -85,7 +86,7 @@ export class RoomBus {
   emit(msg) { if (this.readyState === 1 && this.onmessage) this.onmessage({ data: JSON.stringify(msg) }); }
   clean(p, id) {
     const n = (v, lo, hi, d = 0) => Math.min(hi, Math.max(lo, Number.isFinite(+v) ? +v : d)), str = (v, k) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, k);
-    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 8), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 15, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, go: n(p.go, 0, 1e9), dur: n(p.dur, 0, 30), ts: n(p.ts, 0, 1e12), w: p.w === 'moon' ? 'moon' : '', pal: str(p.pal, 16) };
+    const o = { id, name: str(p.name, 12) || '손님', av: str(p.av, 8), u: n(p.u, 0, 1, .5), v: n(p.v, 0, 1, .5), seat: Math.round(n(p.seat, -1, 15, -1)), muted: !!p.muted, prop: str(p.prop, 8), run: !!p.run, go: n(p.go, 0, 1e9), dur: n(p.dur, 0, 30), ts: n(p.ts, 0, 1e12), w: p.w === 'moon' ? 'moon' : '', pal: str(p.pal, 16), gear: okGear(p.gear) };
     if (o.w && Array.isArray(p.m) && p.m.length >= 11 && p.m.length <= 16 && p.m.every(Number.isFinite)) o.m = p.m;
     if (Array.isArray(p.board)) o.board = [str(p.board[0], 40), n(p.board[1], 0, 9e15)];
     return o;

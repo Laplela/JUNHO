@@ -1,4 +1,5 @@
 // 방장, 비밀번호, 초대권, 친구. 계정 열쇠(account.js)로 서명해서 본인을 증명한다.
+import { okGear } from './gear.js';
 const enc = new TextEncoder(), dec = new TextDecoder(), S = crypto.subtle, EC = { name: 'ECDSA', namedCurve: 'P-256' }, SIGN = { name: 'ECDSA', hash: 'SHA-256' };
 export const b64 = u => btoa(String.fromCharCode(...new Uint8Array(u))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''), un64 = s => Uint8Array.from(atob(String(s).replace(/-/g, '+').replace(/_/g, '/')), c => c.charCodeAt(0));
 const AB = 'abcdefghijkmnpqrstuvwxyz23456789', sha = async s => new Uint8Array(await S.digest('SHA-256', typeof s === 'string' ? enc.encode(s) : s)), word = (u, n) => [...u.slice(0, n)].map(b => AB[b & 31]).join('');
@@ -43,15 +44,16 @@ export class Friends {
   stop() { this.bye(); clearInterval(this.iv); for (const k of this.K.values()) this.net.off(k.topic); this.K.clear(); }
   has(uid) { return this.L.some(f => f.uid === uid); }
   online(uid) { return Date.now() - (this.on.get(uid) || 0) < 60000; }
+  where(uid) { return this.online(uid) && this.at0?.get(uid)?.room ? this.at0.get(uid) : null; }
   save() { write(this.store, this.L); this.change?.(true); }
   add(p) { if (!p.uid || !p.pub || p.uid === this.me.uid) return; const f = this.L.find(x => x.uid === p.uid), v = { uid: p.uid, pub: p.pub, name: p.name, av: p.av }; if (f) Object.assign(f, v); else { if (this.L.length >= 60) this.L.shift(); this.L.push(v); this.open(v); } this.save(); }
   drop(uid, quiet) { if (!quiet) this.send(uid, { t: 'gone' }); this.L = this.L.filter(f => f.uid !== uid); const k = this.K.get(uid); if (k) this.net.off(k.topic); this.K.delete(uid); this.save(); }
   async open(f) { try { const r = await this.me.pair(f.pub), h = await sha(new Uint8Array([...r, 1])), k = { key: await S.importKey('raw', r, 'AES-GCM', false, ['encrypt', 'decrypt']), topic: 'malsori/f/' + [...h.slice(0, 16)].map(b => b.toString(16).padStart(2, '0')).join(''), last: 0 }; if (!this.has(f.uid)) return; this.K.set(f.uid, k); this.net.sub(k.topic, (t, d) => this.got(f.uid, k, d).catch(() => {})); await this.net.ready(); this.send(f.uid, { t: 'on', q: 1 }); } catch (e) { console.warn('friend', e.name); } }
-  async send(uid, m) { const k = this.K.get(uid); if (!k) return; const h = this.hello(), iv = crypto.getRandomValues(new Uint8Array(12)), e = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, k.key, enc.encode(JSON.stringify({ ...m, f: this.me.uid, name: h.name, av: h.av, at: k.sent = Math.max(Date.now(), (k.sent || 0) + 1) })))), a = new Uint8Array(12 + e.length); a.set(iv); a.set(e, 12); this.net.pub(k.topic, a); }
+  async send(uid, m) { const k = this.K.get(uid); if (!k) return; const h = this.hello(), iv = crypto.getRandomValues(new Uint8Array(12)), e = new Uint8Array(await S.encrypt({ name: 'AES-GCM', iv }, k.key, enc.encode(JSON.stringify({ f: this.me.uid, name: h.name, av: h.av, gear: h.gear, room: h.room, rn: h.rn, ...m, at: k.sent = Math.max(Date.now(), (k.sent || 0) + 1) })))), a = new Uint8Array(12 + e.length); a.set(iv); a.set(e, 12); this.net.pub(k.topic, a); }
   beat(q) { for (const u of this.K.keys()) this.send(u, { t: 'on', q: q ? 1 : 0 }); }
   async got(uid, k, d) {
     const u = new Uint8Array(d), m = JSON.parse(dec.decode(await S.decrypt({ name: 'AES-GCM', iv: u.slice(0, 12) }, k.key, u.slice(12)))); if (m.f !== uid || !(m.at > k.last)) return; k.last = m.at; const f = this.L.find(x => x.uid === uid); if (!f) return; const was = this.online(uid);
-    if (m.t === 'gone') return this.drop(uid, true); if (m.t === 'off') this.on.delete(uid); else this.on.set(uid, Date.now()); if (m.name && (f.name !== m.name || f.av !== m.av)) { f.name = String(m.name).slice(0, 12); f.av = String(m.av || '').slice(0, 8); this.save(); } if (m.q) this.send(uid, { t: 'on' }); if (m.t === 'inv' && /^[a-z0-9-]{3,24}$/.test(m.room)) this.invited?.(f, m); if (was !== this.online(uid)) this.change?.();
+    if (m.t === 'gone') return this.drop(uid, true); if (m.t === 'off') this.on.delete(uid); else this.on.set(uid, Date.now()); this.at0 ||= new Map(); const w0 = this.at0.get(uid)?.room || ''; this.at0.set(uid, { room: m.t === 'on' && /^[ko]-[a-z0-9]{16}$/.test(m.room) ? m.room : '', rn: String(m.rn || '').slice(0, 16) }); if (w0 !== this.at0.get(uid).room) this.change?.(); if (m.name && (f.name !== m.name || f.av !== m.av || (m.gear || '') !== (f.gear || ''))) { f.gear = okGear(m.gear); f.name = String(m.name).slice(0, 12); f.av = String(m.av || '').slice(0, 8); this.save(); } if (m.q) this.send(uid, { t: 'on' }); if (m.t === 'inv' && /^[a-z0-9-]{3,24}$/.test(m.room)) this.invited?.(f, m); if (was !== this.online(uid)) this.change?.();
   }
   bye() { for (const u of this.K.keys()) this.send(u, { t: 'off' }); }
 }

@@ -1,4 +1,5 @@
 // 받은 정면 그림을 부품(머리, 몸, 팔, 다리, 꼬리, 귀, 눈, 입)으로 나눠 관절처럼 움직인다. 발 중앙이 (0,0)이다.
+import { SLOTS, THEMES, parse, sprite, anchors, compose, clothKey } from './gear.js';
 const D = Math.PI / 180, sin = Math.sin, cos = Math.cos, abs = Math.abs, LINE = '#4a3138';
 const clamp = (v, a, b) => v < a ? a : v > b ? b : v, wrap = a => Math.atan2(sin(a), cos(a));
 export const CAST = await (await fetch('art/cast.json?v=st1')).json();
@@ -13,7 +14,7 @@ export const EMOTES = {
 class Spring { constructor(v = 0, w = 13, z = .72) { this.v = v; this.d = 0; this.w = w; this.z = z; } to(t, dt) { for (let n = dt > .02 ? 2 : 1, h = dt / n; n--;) { this.d += (this.w * this.w * (t - this.v) - 2 * this.z * this.w * this.d) * h; this.v += this.d * h; } return this.v; } }
 
 const sheets = new Map(); // 같은 인물은 그림 하나를 같이 쓴다
-function sheet(kind) { if (!sheets.has(kind)) { const i = new Image(); i.src = `art/${kind}.webp?v=st1`; sheets.set(kind, i); } return sheets.get(kind); }
+export function sheet(kind) { if (!sheets.has(kind)) { const i = new Image(); i.src = `art/${kind}.webp?v=st1`; sheets.set(kind, i); } return sheets.get(kind); }
 
 export class Hero {
   constructor(kind) {
@@ -21,7 +22,11 @@ export class Hero {
     this.aL = new Spring(0, 14, .68); this.aR = new Spring(0, 14, .68); this.rot = new Spring(0, 9, .65); this.hx = new Spring(0, 10, .75); this.hy = new Spring(0, 12, .7); this.lean = new Spring(0, 9, .65); this.hop = new Spring(0, 17, .5); this.wag = new Spring(0, 9, .35);
     this.mouth = 0; this.smile = .4; this.blink = 0; this.blinkAt = 2; this.nodAt = 3; this.lookX = 0; this.glance = 0; this.glanceAt = 3; this.gestAt = 0; this.gest = 0; this.rest = 1;
   }
-  set(kind) { this.k = CAST[kind] ? kind : 'mocha'; this.c = CAST[this.k]; this.img = sheet(this.k); }
+  set(kind) { this.k = CAST[kind] ? kind : 'mocha'; this.c = CAST[this.k]; this.img = sheet(this.k); this.an = anchors(this.k, this.c); this.cloth = null; }
+  // 착용 아이템: 부위마다 두 글자씩 적힌 글자. 옷은 그림에 바로 입히고 나머지는 몸에 붙여 그린다
+  wear(g) { if (this.gs === g) return; this.gs = g; this.g = g ? parse(g) : null; this.cloth = null; }
+  skin() { if (!this.g) return this.img; const k = clothKey(this.k, this.g); if (this.cloth?.k !== k || !this.cloth.ok) this.cloth = { k, i: compose(this.k, this.c, this.img, this.g), ok: this.img.complete && !!this.img.naturalWidth }; return this.cloth.i; }
+  put(g, s, x, y, u, rot = 0, fx = 1) { const q = this.g?.[s]; if (!q) return; const m = sprite(s, q.i); if (!m.complete || !m.naturalWidth) return; const z = m.naturalWidth / 4, [w, yc] = SLOTS[s].win; g.save(); g.translate(x, y); if (rot) g.rotate(rot * D); g.scale(fx, 1); g.drawImage(m, q.t % 4 * z, (q.t / 4 | 0) * z, z, z, -w / 2 * u, -(yc + w / 2) * u, w * u, w * u); g.restore(); }
   // s: speed, run, sit(0~1), dx(가는 방향), look(-1~1 볼 쪽), talk, listen, emote, since, mood, sip, prop
   update(dt, s) {
     dt = Math.min(dt, .05); this.t += dt; const t = this.t, em = s.emote && EMOTES[s.emote] ? s.emote : null, face = em || s.mood, F = EMOTES[face], lap = s.sit > .5, q = t * 9; this.sit = s.sit; this.em = em; this.prop = s.prop;
@@ -60,22 +65,27 @@ export class Hero {
     this.mouth += (open - this.mouth) * Math.min(1, dt * 24); this.smile += ((F ? F[3] : .5) - this.smile) * Math.min(1, dt * 9); this.rest = !talking && !F && this.mouth < .08; this.blush = (this.blush || 0) + ((['shy', 'heart', 'laugh'].includes(face) ? 1 : 0) - (this.blush || 0)) * Math.min(1, dt * 5);
   }
   draw(g, x, y, z = 1) {
-    const { c, img } = this; if (!img.complete || !img.naturalWidth) return; const S = TALL * z, w = this.walk * (1 - this.sit), st = sin(this.step), sit = this.sit * this.sit * (3 - 2 * this.sit), cx = c.mid, tofu = this.k === 'tofu';
+    const { c, an } = this; if (!this.img.complete || !this.img.naturalWidth) return; const img = this.skin(), W = this.g, U = an.head[2]; const S = TALL * z, w = this.walk * (1 - this.sit), st = sin(this.step), sit = this.sit * this.sit * (3 - 2 * this.sit), cx = c.mid, tofu = this.k === 'tofu';
     const part = (k, src = img) => { const q = c.lay[k]; if (q) g.drawImage(src, q[0], q[1], q[2], q[3], q[4], q[5], q[2], q[3]); }, spin = (p, a, f) => { g.save(); g.translate(p[0], p[1]); g.rotate(a * D); g.translate(-p[0], -p[1]); f(); g.restore(); };
     const bunny = tofu ? w * abs(st) * 34 : 0, bob = w * abs(cos(this.step)) * 9 + bunny + Math.max(0, this.hop.v), br = sin(this.t * 1.9), drop = sit * (400 - c.leg) * .5;
     g.save(); g.translate(x, y); g.fillStyle = 'rgba(12,4,24,.38)'; g.beginPath(); g.ellipse(0, 0, 74 * S * (1 - bob * .003), 20 * S * (1 - bob * .003), 0, 0, 7); g.fill();
     const f = abs(this.flip) < .16 ? .16 * (Math.sign(this.flip) || 1) : this.flip; g.scale(S * f, S); g.rotate(this.lean.v * D * Math.sign(f)); g.translate(-cx, -400); g.imageSmoothingQuality = 'high';
+    if (W?.[14]) { g.save(); this.put(g, 14, cx, 398, 78 + Math.sin(this.t * 2) * 1.5); g.restore(); }
+    if (W?.[6]) { const i = W[6].i, wing = i < 3 || i === 7 ? Math.sin(this.t * (w > .2 ? 9 : 2.6)) * .06 : 0; g.save(); g.translate(an.chest[0], an.chest[1] + drop - bob); g.scale(1 + wing, 1); this.put(g, 6, 0, 0, U * .98, i === 9 ? Math.sin(this.t * 1.5) * 3 : i === 3 ? st * w * 2 : 0); g.restore(); }
     if (c.pT) { g.save(); g.translate(0, drop - bob); spin(c.pT, this.wag.v * .7, () => part('tail')); g.restore(); }
     // 다리: 번갈아 들고, 앉으면 앞으로 접혀 짧아 보인다
     for (const s of [-1, 1]) { const ph = s < 0 ? this.step : this.step + Math.PI, lift = tofu ? bunny : w * Math.max(0, cos(ph)) * 24, px = cx + s * 24, py = c.leg; g.save(); g.translate(s * sit * 3, drop - (tofu ? lift : lift + Math.max(0, this.hop.v))); g.translate(px, py); g.rotate((w * sin(ph) * 8 + sit * sin(this.t * 1.6 + s) * 3) * D); g.scale(1, 1 - sit * .5); g.translate(-px, -py); part(s < 0 ? 'legL' : 'legR'); g.restore(); }
-    g.save(); g.translate(0, drop - bob + br * .8); g.translate(cx, 330); g.scale(1 - br * .003, 1 + br * .006 - w * abs(st) * .015); g.translate(-cx, -330); if (sit > .02) { g.save(); g.beginPath(); g.rect(0, 0, 256, 396 - drop); g.clip(); part('body'); g.restore(); } else part('body');
-    const back = v => v > 100, arm = s => { const a = s < 0 ? this.aL.v : this.aR.v, p = s < 0 ? c.pL : c.pR; if (p) spin(p, s < 0 ? a : -a, () => { part(s < 0 ? 'armL' : 'armR'); if (s > 0 && this.prop && !(this.em)) this.item(g, c.lay.armR[4] + 14, c.lay.armR[5] + c.lay.armR[3] - 10, a); }); };
+    g.save(); g.translate(0, drop - bob + br * .8); g.translate(cx, 330); g.scale(1 - br * .003, 1 + br * .006 - w * abs(st) * .015); g.translate(-cx, -330); if (sit > .02) { g.save(); g.beginPath(); g.rect(0, 0, 256, 396 - drop); g.clip(); part('body'); g.restore(); } else part('body'); this.put(g, 8, an.waist[0], an.waist[1], U * .86);
+    const hold = s => { const p = an.hand[s < 0 ? 0 : 1], i = W[11]?.i; if (s < 0) { if (this.prop && !c.pR) return; this.put(g, 11, p[0], p[1], 34, i === 14 ? -6 : -24); } else if (!this.prop) this.put(g, 12, p[0] + 3, p[1] + (W[12].i < 2 ? -12 : 8), 29); };
+    const back = v => v > 100, arm = s => { const a = s < 0 ? this.aL.v : this.aR.v, p = s < 0 ? c.pL : c.pR; if (p) spin(p, s < 0 ? a : -a, () => { if (W?.[s < 0 ? 11 : 12] && s < 0) hold(s); part(s < 0 ? 'armL' : 'armR'); if (W?.[7]?.i === 3) { const p = an.hand[s < 0 ? 0 : 1]; g.fillStyle = LINE; g.beginPath(); g.arc(p[0], p[1] + 1, 18, 0, 7); g.fill(); g.fillStyle = THEMES[W[7].t][1]; g.beginPath(); g.arc(p[0], p[1] + 1, 16.2, 0, 7); g.fill(); g.fillStyle = 'rgba(255,255,255,.4)'; g.beginPath(); g.ellipse(p[0] - 5, p[1] - 6, 5, 3, -.6, 0, 7); g.fill(); } if (W?.[12] && s > 0) hold(s); if (s > 0 && this.prop && !(this.em)) this.item(g, c.lay.armR[4] + 14, c.lay.armR[5] + c.lay.armR[3] - 10, a); }); };
+    if (W && !c.pL) { if (W[11]) hold(-1); if (W[12]) hold(1); }
     // 올린 팔은 머리 앞, 내린 팔은 머리 뒤
     if (!back(this.aL.v)) arm(-1); if (!back(this.aR.v)) arm(1);
+    if (W?.[5]) for (const s of [0, 1]) this.put(g, 5, an.sh[s][0] + (s ? 7 : -7), an.sh[s][1] + 4, U * .42, 0, s ? 1 : -1); this.put(g, 3, an.neck[0], an.neck[1] + 6, U * .52);
     const hp = [c.chin[0], c.chin[1] - 4], fx = this.hx.v * Math.sign(f); g.save(); g.translate(fx * .5, this.hy.v); g.translate(...hp); g.rotate((this.rot.v + this.lean.v * -.3) * D); g.scale(1 - abs(this.lookX) * .025, 1); g.translate(-hp[0], -hp[1]);
     if (c.pE) { const e = this.wag.v * .8 + (this.em === 'sad' || this.em === 'sleepy' ? -26 : this.em === 'surprise' ? 10 : 0) + bunny * .5; spin(c.pE[0], -e * .6 - 3, () => part('earL')); spin(c.pE[1], e * .6 + 3, () => part('earR')); }
-    part('head'); this.looks(g, part, fx); g.restore();
-    if (back(this.aL.v)) arm(-1); if (back(this.aR.v)) arm(1); g.restore(); g.restore();
+    part('head'); this.looks(g, part, fx); if (W) { this.put(g, 1, an.eye[0] + clamp(fx, -4, 4), an.eye[1], an.eye[2]); if (W[2]) for (const e of an.ears) this.put(g, 2, e[0], e[1], U * .27, -this.rot.v); this.put(g, 0, an.head[0], an.head[1], U); } g.restore();
+    if (back(this.aL.v)) arm(-1); if (back(this.aR.v)) arm(1); g.restore(); if (W?.[13]) this.put(g, 13, cx + 96 * Math.sign(f), 165 + Math.sin(this.t * 2.1) * 9, 27, Math.sin(this.t * 1.3) * 5, Math.sign(f)); g.restore();
   }
   looks(g, part, fx) {
     const c = this.c, e = this.blink && this.eyes !== 'happy' ? 'shut' : this.eyes, mv = clamp(fx, -4, 4); g.lineCap = 'round'; g.strokeStyle = g.fillStyle = LINE;
@@ -95,3 +105,8 @@ export class Hero {
     if (k === 'mallow') { g.strokeStyle = '#9a6a45'; g.lineWidth = 3.4; g.beginPath(); g.moveTo(0, 0); g.lineTo(-34, -26); g.stroke(); g.strokeStyle = LINE; g.lineWidth = 2.2; g.fillStyle = '#fffaf0'; g.beginPath(); g.roundRect(-44, -36, 17, 14, 5); g.fill(); g.stroke(); } g.restore();
   }
 }
+// 달빛마을 3D 얼굴도 같은 눈과 입을 쓴다
+export const LOOKS2 = {
+  eyes(g, c, img, e) { g.lineCap = 'round'; c.eyes.forEach(([x, y], i) => { const r = c.er[0], q = c.lay[i ? 'eyeR' : 'eyeL']; g.save(); g.strokeStyle = LINE; g.lineWidth = 4.2; if (e === 'happy') { g.beginPath(); g.arc(x, y + 6, r * .72, Math.PI * 1.12, Math.PI * 1.88); g.stroke(); } else if (e === 'shut') { g.beginPath(); g.arc(x, y - 4, r * .72, .35, Math.PI - .35); g.stroke(); } else { if (e === 'wide') { g.translate(x, y); g.scale(1.14, 1.16); g.translate(-x, -y); } g.drawImage(img, q[0], q[1], q[2], q[3], q[4], q[5], q[2], q[3]); if (e === 'angry' || e === 'sad') { const s = i ? 1 : -1, k = e === 'angry' ? 1 : -1; g.lineWidth = 4.6; g.beginPath(); g.moveTo(x - s * r * .8, y - c.er[1] - 4 + k * 5); g.lineTo(x + s * r * .8, y - c.er[1] - 4 - k * 5); g.stroke(); } } g.restore(); }); },
+  mouth(g, c, img, m) { const [x, y, w] = c.mouth, q = c.lay.lips; g.save(); if (m === 'smile') { g.drawImage(img, q[0], q[1], q[2], q[3], q[4], q[5], q[2], q[3]); return g.restore(); } g.translate(x, y); g.lineCap = 'round'; g.strokeStyle = LINE; g.lineWidth = 3; const k = { a: .6, o: .5, grin: .95 }[m]; if (k) { const a = Math.min(15, w * .55 + 3 + k * 3 + 1.5), H = 4 + k * 13; g.beginPath(); if (m === 'o') g.ellipse(0, H * .35, a * .62, H * .6, 0, 0, 7); else { g.moveTo(-a, -3); g.quadraticCurveTo(0, 0, a, -3); g.bezierCurveTo(a, H * .9, a * .5, H, 0, H); g.bezierCurveTo(-a * .5, H, -a, H * .9, -a, -3); } g.closePath(); g.fillStyle = '#8c3340'; g.fill(); g.save(); g.clip(); g.fillStyle = '#ff8d96'; g.beginPath(); g.ellipse(0, H, a * .65, H * .42, 0, 0, 7); g.fill(); g.restore(); g.stroke(); } else { g.beginPath(); g.moveTo(-9, m === 'sad' ? 4 : 0); g.quadraticCurveTo(0, m === 'sad' ? -5 : 0, 9, m === 'sad' ? 4 : 0); g.stroke(); } g.restore(); },
+};
