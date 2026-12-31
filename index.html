@@ -13,8 +13,8 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=st9">
-<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st9","./town.js":"./town.js?v=st9","./bus.js":"./bus.js?v=st9","./room.js":"./room.js?v=st9","./voice.js":"./voice.js?v=st9","./sound.js":"./sound.js?v=st9","./moon.js":"./moon.js?v=st9","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st9","./moon/kit.js":"./moon/kit.js?v=st9","./moon/land.js":"./moon/land.js?v=st9","./moon/scene.js":"./moon/scene.js?v=st9","./moon/places.js":"./moon/places.js?v=st9","./moon/park.js":"./moon/park.js?v=st9","./moon/body.js":"./moon/body.js?v=st9","./moon/cars.js":"./moon/cars.js?v=st9","./moon/audio.js":"./moon/audio.js?v=st9"}}</script>
+<link rel="stylesheet" href="style.css?v=st10">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st10","./town.js":"./town.js?v=st10","./bus.js":"./bus.js?v=st10","./account.js":"./account.js?v=st10","./room.js":"./room.js?v=st10","./voice.js":"./voice.js?v=st10","./sound.js":"./sound.js?v=st10","./moon.js":"./moon.js?v=st10","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st10","./moon/kit.js":"./moon/kit.js?v=st10","./moon/land.js":"./moon/land.js?v=st10","./moon/scene.js":"./moon/scene.js?v=st10","./moon/places.js":"./moon/places.js?v=st10","./moon/park.js":"./moon/park.js?v=st10","./moon/body.js":"./moon/body.js?v=st10","./moon/cars.js":"./moon/cars.js?v=st10","./moon/audio.js":"./moon/audio.js?v=st10"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -48,24 +48,43 @@
 <section id="sheet" hidden><div class="card"><div class="head"><h2 id="sheetT"></h2><button id="sheetX" aria-label="닫기">닫기</button></div><div id="sheetB"></div></div></section>
 
 <form id="join" onsubmit="return false">
+  <button type="button" id="back" data-in="make open enter" hidden aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>뒤로</button>
   <h1 id="roomT">별빛마을</h1>
   <p id="roomS"></p>
-  <div id="recent" hidden><span>최근 방</span></div>
-  <label for="name">이름</label>
-  <input id="name" class="txt" maxlength="12" autocomplete="nickname" placeholder="12자까지" required>
-  <div id="pwBox" hidden><label for="jpw">방 비밀번호</label><input id="jpw" name="jpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
-  <div id="mk" hidden>
-    <div><label for="rname">방 이름</label><input id="rname" name="rname" class="txt" maxlength="16" autocomplete="off" placeholder="비워도 돼요"></div>
-    <div><label for="rpw">비밀번호</label><input id="rpw" name="rpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="없으면 비워 두기"></div>
-    <div><label for="rmap">시작할 맵</label><select id="rmap" name="rmap" class="txt"></select></div>
-    <div><label for="rinv">초대</label><select id="rinv" name="rinv" class="txt"><option value="all">모두 가능</option><option value="ok">방장이 허락한 사람</option></select></div>
+  <div data-in="login signup" hidden>
+    <div id="acc">
+      <label for="uid">아이디</label><input id="uid" name="uid" class="txt" maxlength="16" autocomplete="username" autocapitalize="off" spellcheck="false" placeholder="영문, 숫자, 한글 3~16자">
+      <div class="duo"><div><label for="upw">비밀번호</label><input id="upw" name="upw" type="password" class="txt" maxlength="64" autocomplete="current-password" placeholder="8자 이상"></div>
+      <div id="pw2"><label for="upw2">비밀번호 확인</label><input id="upw2" name="upw2" type="password" class="txt" maxlength="64" autocomplete="new-password" placeholder="한 번 더"></div></div>
+    </div>
+    <div data-in="signup" hidden>
+      <label for="name">이름</label><input id="name" name="name" class="txt" maxlength="12" autocomplete="nickname" placeholder="12자까지">
+      <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
+    </div>
+    <button id="main" type="submit">로그인</button>
+    <button id="toUp" type="button" class="flat" data-in="login" hidden>처음이에요. 회원가입</button>
+    <div data-in="signup" hidden><p class="hint">비밀번호는 저장하지 않아서 잊으면 찾을 수 없어요. 다른 사이트와 같은 비밀번호는 쓰지 마세요.</p><button id="toIn" type="button" class="flat">이미 가입했어요. 로그인</button></div>
   </div>
-  <fieldset><legend>내 모습</legend><div id="avs" class="row"></div></fieldset>
-  <button id="go" disabled>마을을 불러오는 중…</button>
-  <button id="goQuiet" disabled type="submit" value="quiet">마이크 없이 들어가기</button>
+  <div data-in="home" hidden>
+    <div class="hi"><img id="hiA" alt=""><div><b id="hiN"></b><small id="hiI"></small></div><button id="bMe" type="button">내 정보</button><button id="bOut" type="button">로그아웃</button></div>
+    <div id="invs"></div>
+    <div class="big"><button id="bOpen" type="button"><svg viewBox="0 0 24 24"><path d="M5 21V4l9-2v20zM14 5h5v16M3 21h18M11 12v.500"/></svg><b>방 열기</b><small>지금 열려 있는 방 보기</small></button><button id="bMake" type="button"><svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8v10H3zM12 11v6M9 14h6"/></svg><b>방 제작하기</b><small>내 방을 새로 만들기</small></button></div>
+  </div>
+  <div data-in="open" hidden><div id="rooms"></div></div>
+  <div id="mk" data-in="make" hidden>
+    <div><label for="rname">방 이름</label><input id="rname" name="rname" class="txt" maxlength="16" autocomplete="off" placeholder="내 방"></div>
+    <div><label for="rpw">비밀번호</label><input id="rpw" name="rpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="없음"></div>
+    <div><label for="rmap">시작맵</label><select id="rmap" name="rmap" class="txt"></select></div>
+  </div>
+  <div data-in="make enter" hidden>
+    <div id="pv"><img id="pvM" alt="시작맵 미리보기"><div class="pvw"><span id="pvN"></span><img id="pvA" alt="내 모습"></div><p><b id="pvT"></b><small id="pvS"></small></p></div>
+    <div id="pwBox" hidden><label for="jpw">방 비밀번호</label><input id="jpw" name="jpw" class="txt" maxlength="32" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+    <button id="go" type="submit">마이크 켜고 들어가기</button>
+    <button id="goQuiet" type="submit" value="quiet">마이크 없이 들어가기</button>
+  </div>
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=st9"></script>
+<script type="module" src="main.js?v=st10"></script>
 </body>
 </html>

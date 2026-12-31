@@ -2,6 +2,7 @@ import { Hero, PEOPLE, EMOTES } from './hero.js';
 import { Town, MAPS, SIZE, N as SEATN, groupOf, virt } from './town.js';
 import { RoomBus, BROKERS } from './bus.js';
 import { Me, Friends, Rooms, make, seal, hostOf, rawKey, locked, hosted, b64, un64 } from './room.js';
+import { Net, Account, Lobby, cleanId, goodId } from './account.js';
 import { Voice, HEAR } from './voice.js';
 import { Sound } from './sound.js';
 import { MOON } from './moon.js';
@@ -18,9 +19,12 @@ const voice = new Voice((id, d) => tell({ t: 'signal', to: id, data: d }));
 const tell = o => { if (bus?.readyState === 1) bus.send(JSON.stringify(o)); };
 const Q = new URLSearchParams(location.search); let room = (Q.get('room') || '').toLowerCase().replace(/[^a-z0-9-]/g, '').slice(0, 24); // 비어 있으면 새 방 만들기 화면
 // 방에 들어가는 데 쓰는 것: raw 방 열쇠, cfg 방장이 서명한 설정, tick 초대권, ok 전에 들어온 적 있음
-const gate = (() => { const g = room ? Rooms.get(room) : {}; return { raw: g.raw ? un64(g.raw) : null, cfg: g.cfg || null, tick: (Q.get('i') || g.tick || '').slice(0, 160), ok: !!g.raw && !!g.ok }; })();
+const gate = { raw: null, cfg: null, tick: '', ok: false, me: null }, linkTick = (Q.get('i') || '').slice(0, 160), linkKey = (new URLSearchParams(location.hash.slice(1)).get('k') || '').slice(0, 100);
+// 저장된 것과 초대 링크에서 이 방에 들어갈 열쇠를 찾는다. 초대 링크에는 방 열쇠가 들어 있어 비밀번호를 묻지 않는다
+function useRoom(r, tick = '', key = '') { room = r; const g = r ? Rooms.get(r) : {}, k = !(g.raw && g.ok) && key && locked(r) ? key : ''; let raw = null; try { raw = k || g.raw ? un64(k || g.raw) : null; } catch {} if (raw && raw.length !== 64) raw = null; Object.assign(gate, { raw, cfg: g.cfg || null, tick: tick || g.tick || '', ok: !!raw && (!!g.ok || !!k) }); }
 const wantMoon = Q.get('v') === 'moon';
-let ID = null, pals = null, hostId = null, grants = new Set(); const idReady = Me.load().then(m => { ID = m; gate.me = m; pals = new Friends(m, BROKERS, () => ({ name: me?.name || '', av: me?.av || '' })); pals.change = () => refreshPeople?.(); pals.invited = palInvite; }).catch(e => console.warn('id', e));
+let ID = null, pals = null, hostId = null, grants = new Set(); const net = new Net(BROKERS), acct = new Account(net, Me), lobby = new Lobby(net);
+function signIn(m) { ID = gate.me = m; pals?.stop(); pals = new Friends(m, net, () => ({ name: acct.name, av: acct.av })); pals.change = saved => { refreshPeople?.(); if (saved) acct.save(); }; pals.invited = palInvite; }
 
 /* ---------- 장소마다 할 수 있는 일 ---------- */
 const PROPS = new Set(['cup', 'can', 'mallow']);
@@ -54,38 +58,57 @@ const all = () => me ? [me, ...beside()] : [];
 
 /* ---------- 입장 ---------- */
 const pick = (name, v, src, label, on) => { const l = el('label', 'pick'), i = el('input'), im = el('img'); i.type = 'radio'; i.name = name; i.value = v; i.checked = on; i.setAttribute('aria-label', label); im.src = src; im.alt = ''; l.append(i, im, el('span', '', label)); return l; };
-const face = k => `art/${k}_s.webp?v=st1`, av0 = PEOPLE.some(p => p[0] === store.get('av')) ? store.get('av') : PEOPLE[Math.random() * PEOPLE.length | 0][0];
+const face = k => `art/${k}_s.webp?v=st1`, okAv = k => PEOPLE.some(p => p[0] === k) ? k : null, av0 = okAv(store.get('av')) || PEOPLE[Math.random() * PEOPLE.length | 0][0], F = $('join').elements;
 PEOPLE.forEach(([k, n]) => $('avs').append(pick('av', k, face(k), n, k === av0)));
-$('name').value ||= store.get('name') || ''; // 불러오는 사이에 적은 이름은 지우지 않는다
-{ // 새 방 만들기 / 초대받은 방 들어가기
-  for (const [k, n] of [...MAPS.map(m => [m.id, m.name]), ['moon', MOON.name]]) { const o = el('option', '', n); o.value = k; $('rmap').append(o); } if (wantMoon) $('rmap').value = 'moon';
-  $('mk').hidden = !!room; $('pwBox').hidden = !room || !locked(room) || gate.ok; $('roomT').textContent = room ? gate.cfg?.name || Rooms.get(room).name || (locked(room) ? '비밀번호가 있는 방' : '별빛마을') : '방 만들기'; $('roomS').textContent = room ? (locked(room) && !gate.ok ? '초대해 준 사람에게 받은 비밀번호를 적어 주세요.' : '이름과 모습을 고르고 들어가세요.') : '만든 사람이 방장이 돼요. 초대 링크로 친구를 부를 수 있어요.';
-  const R = Rooms.all(), L = room ? [] : Object.keys(R).filter(k => hosted(k)).sort((a, b) => R[b].at - R[a].at).slice(0, 3); if (L.length) { const d = $('recent'); d.hidden = false; for (const k of L) { const x = el('button', '', R[k].name || '최근 방'); x.type = 'button'; x.onclick = () => { location.href = `${location.pathname}?room=${k}`; }; d.append(x); } }
+const ALLMAP = [...MAPS.map(m => ({ id: m.id, name: m.name, img: `art/map_${m.id}.webp?v=st4` })), { id: 'moon', name: MOON.name, img: 'moon/card.webp?v=1' }]; ALLMAP.forEach(m => { const o = el('option', '', m.name); o.value = m.id; $('rmap').append(o); });
+let view = '', target = null, editing = false; const fail = t => { $('err').textContent = t; busyBtn(false); if (t) $('err').scrollIntoView({ block: 'nearest' }); }, busyBtn = on => { $('join').classList.toggle('busy', on); };
+// 화면: login 로그인, signup 회원가입(내 정보 수정도), home 로그인 뒤, make 방 제작하기, open 방 열기, enter 들어가기 전
+function show(v, t) {
+  view = v; $('join').dataset.v = v; document.querySelectorAll('#join [data-in]').forEach(x => { const on = x.dataset.in.split(' ').includes(v); x.hidden = !on; }); fail(''); const T = { login: ['로그인', target ? '로그인하면 초대받은 방으로 바로 가요.' : '별빛마을과 달빛마을에 오신 걸 환영해요.'], signup: editing ? ['내 정보', '이름과 내 모습을 바꿀 수 있어요.'] : ['회원가입', '아이디와 비밀번호, 이름과 내 모습을 정해 주세요.'], home: ['', ''], make: ['방 제작하기', '비밀번호를 비우면 누구나 들어올 수 있어요.'], open: ['방 열기', ''], enter: [t?.n || '들어가기', ''] }[v]; $('roomT').textContent = T[0]; $('roomS').textContent = T[1]; $('roomT').hidden = !T[0]; $('roomS').hidden = !T[1]; $('join').scrollTop = 0;
+  for (const id of ['uid', 'upw', 'upw2', 'name']) F[id].required = false; $('acc').hidden = v === 'signup' && editing || !['login', 'signup'].includes(v); $('pw2').hidden = v !== 'signup'; F.upw.autocomplete = v === 'signup' ? 'new-password' : 'current-password'; $('main').textContent = v === 'login' ? '로그인' : editing ? '저장하기' : '가입하고 시작하기'; if (v === 'signup') { $('name').value = editing ? acct.name : ''; if (editing) F.av.value = okAv(acct.av) || av0; }
+  lobby[v === 'open' ? 'watch' : 'unwatch'](drawRooms); if (v === 'home') { $('hiN').textContent = acct.name; $('hiI').textContent = '@' + acct.id; $('hiA').src = face(okAv(acct.av) || av0); drawInv(); } if (v === 'make') { if (wantMoon) F.rmap.value = 'moon'; preview(F.rmap.value); } if (v === 'open') drawRooms(); if (v === 'enter') { preview(t?.m || gate.cfg?.map || 'plaza', t); const need = locked(room) && !(gate.ok && gate.raw); $('pwBox').hidden = !need; F.jpw.value = ''; $('roomS').hidden = false; $('roomS').textContent = need ? '비밀번호가 있는 방이에요. 비밀번호를 알거나 초대를 받아야 들어갈 수 있어요.' : [t?.c ? `${t.c}명이 있어요.` : '', t?.h ? `방장 ${t.h}` : ''].filter(Boolean).join(' ') || '들어갈 준비가 됐어요.'; }
 }
+function preview(id, t) { const m = ALLMAP.find(q => q.id === id) || ALLMAP[0]; $('pvM').src = m.img; $('pvA').src = face(okAv(acct.av) || av0); $('pvN').textContent = acct.name; $('pvT').textContent = view === 'make' ? F.rname.value.trim() || `${acct.name}의 방` : t?.n || gate.cfg?.name || m.name; $('pvS').textContent = m.name + ((view === 'make' ? F.rpw.value.trim() : locked(room)) ? ' · 비밀번호 있음' : ' · 누구나 입장'); }
+F.rmap.onchange = () => preview(F.rmap.value); F.rname.oninput = F.rpw.oninput = () => preview(F.rmap.value);
+function drawRooms() {
+  if (view !== 'open') return; const b = $('rooms'), L = [...lobby.L.values()].sort((x, y) => y.c - x.c || (x.n > y.n ? 1 : -1)), R = Rooms.all(), mine = Object.keys(R).filter(k => R[k].mine && !lobby.L.has(k)).sort((x, y) => R[y].at - R[x].at).slice(0, 6); b.replaceChildren();
+  const row = (o, sub, tag) => { const x = el('button', 'room'), i = el('img'); x.type = 'button'; i.src = o.m === 'moon' ? 'moon/card.webp?v=1' : `art/map_${MAPS.some(q => q.id === o.m) ? o.m : 'plaza'}_s.webp?v=st4`; i.alt = ''; const d = el('div'); d.append(el('b', '', o.n), el('small', '', sub)); x.append(i, d, el('span', 'tagx' + (tag === '들어가기' ? ' go' : ''), tag)); x.onclick = () => { useRoom(o.r); show('enter', o); }; b.append(x); };
+  b.append(el('b', 'cap', `지금 열려 있는 방 ${L.length}개`)); if (!L.length) b.append(el('p', '', net.up && Date.now() - lobby.fresh > 2500 ? '지금은 열려 있는 방이 없어요. 방을 제작해 보세요.' : '방을 찾는 중이에요…')); for (const o of L) { const can = !o.l && !o.i || R[o.r]?.ok && R[o.r]?.raw || R[o.r]?.mine || R[o.r]?.tick; row(o, `${ALLMAP.find(q => q.id === o.m)?.name || '별빛마을'} · ${o.c}/12명${o.h ? ` · 방장 ${o.h}` : ''}`, o.c >= 12 ? '가득 참' : can ? '들어가기' : o.l ? '비밀번호' : '초대 전용'); }
+  if (mine.length) { b.append(el('b', 'cap', '내가 만든 방')); for (const k of mine) row({ r: k, n: R[k].name || '내 방', m: R[k].cfg?.map }, '지금은 아무도 없어요. 들어가면 다시 열려요.', '들어가기'); }
+}
+// 로그인만 하고 아직 방에 없을 때 온 초대
+const got = []; function drawInv() { const b = $('invs'); b.replaceChildren(); for (const [f, m] of got) { const x = el('button', 'room'); x.type = 'button'; const i = el('img', 'face'); i.src = face(okAv(f.av) || av0); i.alt = ''; const d = el('div'); d.append(el('b', '', `${f.name} 님의 초대`), el('small', '', String(m.rn || '방').slice(0, 16))); x.append(i, d, el('span', 'tagx go', '들어가기')); x.onclick = () => take(m); b.append(x); } }
+function take(m) { Rooms.save(m.room, { tick: m.i || undefined, raw: m.key || undefined, ok: m.key ? true : undefined, name: String(m.rn || '').slice(0, 16) }); if (me) leave(); useRoom(m.room, m.i || ''); show('enter', { n: String(m.rn || '초대받은 방').slice(0, 16) }); }
+const home = () => { target = null; useRoom(''); history.replaceState(null, '', location.pathname); show('home'); };
+function next() { if (target) { useRoom(target, linkTick, linkKey); show('enter', { n: gate.cfg?.name || Rooms.get(target).name || '초대받은 방' }); } else home(); }
+for (const [id, f] of [['toUp', () => { editing = false; show('signup'); }], ['toIn', () => { editing = false; show('login'); }], ['bOpen', () => show('open')], ['bMake', () => show('make')], ['bMe', () => { editing = true; show('signup'); }], ['bOut', () => { acct.logout(); pals?.stop(); pals = null; ID = gate.me = null; got.length = 0; F.uid.value = acct.id; F.upw.value = ''; show('login'); }], ['back', () => view === 'enter' && !target ? (useRoom(''), show('open')) : home()]]) $(id).onclick = f;
 $('join').onsubmit = async e => {
-  e.preventDefault(); const quiet = e.submitter?.value === 'quiet', f = $('join').elements;
-  $('err').textContent = ''; $('go').disabled = $('goQuiet').disabled = true;
-  const p = { name: $('name').value.trim(), av: f.av.value }; store.set('name', p.name); store.set('av', p.av);
-  sound.start(voice.wake()); sound.volume(store.get('vol') ?? .5); sound.play(mapId);
-  if (!quiet && !await voice.openMic()) micHelp = true;
-  await ready; if (!world.map) { $('err').textContent = '그림을 불러오지 못했어요. 새로고침해 주세요.'; $('go').disabled = $('goQuiet').disabled = false; return; }
-  await idReady; const back = t => { $('err').textContent = t; $('go').disabled = $('goQuiet').disabled = false; };
-  if (!room) { // 새 방: 만든 사람이 방장이 된다
-    if (!ID) return back('이 브라우저에서는 방을 만들 수 없어요. 크롬이나 사파리로 열어 주세요.'); const pw = f.rpw.value.trim(); if (pw && pw.length < 4) return back('비밀번호는 4자 이상으로 정해 주세요.');
-    const m = await make(ID, { name: f.rname.value.trim().slice(0, 16) || `${p.name}의 방`, map: f.rmap.value, inv: f.rinv.value, lock: !!pw }); room = m.room; gate.cfg = m.cfg; gate.raw = await rawKey(room, pw); gate.ok = true; history.replaceState(null, '', '?room=' + room + (wantMoon ? '&v=moon' : '')); saveRoom();
-  } else if (locked(room) && !(gate.ok && gate.raw)) { const pw = f.jpw.value.trim(); if (!pw) return back('방 비밀번호를 적어 주세요.'); gate.raw = await rawKey(room, pw); gate.ok = false; }
-  await useCfg(gate.cfg); [p.u, p.v] = hallSpot(); inside = true; connect(p);
+  e.preventDefault(); if ($('join').classList.contains('busy')) return; fail(''); document.activeElement?.blur?.();
+  if (view === 'signup' && editing) { const n = $('name').value.trim(); if (!n) return fail('이름을 적어 주세요.'); acct.set({ name: n, av: F.av.value }); pals?.beat(); editing = false; return home(); }
+  if (view === 'login' || view === 'signup') {
+    const id = cleanId(F.uid.value), pw = F.upw.value; if (!goodId(id)) return fail('아이디는 영문, 숫자, 한글로 3~16자예요.'); if (pw.length < 8) return fail('비밀번호는 8자 이상이에요.'); let r;
+    if (view === 'signup') { if (pw !== F.upw2.value) return fail('비밀번호 확인이 달라요.'); const n = $('name').value.trim(); if (!n) return fail('이름을 적어 주세요.'); busyBtn(true); r = await acct.signup(id, pw, { name: n, av: F.av.value }).catch(e => (console.error(e), { err: '가입하지 못했어요. 다시 눌러 주세요.' })); } else { busyBtn(true); r = await acct.login(id, pw).catch(e => (console.error(e), { err: '로그인하지 못했어요. 다시 눌러 주세요.' })); }
+    busyBtn(false); if (r.err) return fail(r.err); F.upw.value = F.upw2.value = ''; signIn(r.me); return next();
+  }
+  if (view !== 'make' && view !== 'enter') return; const quiet = e.submitter?.value === 'quiet', p = { name: acct.name, av: okAv(acct.av) || av0 }; busyBtn(true); sound.start(voice.wake()); sound.volume(store.get('vol') ?? .5); sound.play(mapId); const mic = quiet ? null : voice.openMic();
+  if (view === 'make') { const pw = F.rpw.value.trim(); if (pw && pw.length < 4) return fail('방 비밀번호는 4자 이상으로 정해 주세요.'); const m = await make(ID, { name: F.rname.value.trim().slice(0, 16) || `${p.name}의 방`.slice(0, 16), map: F.rmap.value, inv: pw ? 'ok' : 'all', lock: !!pw }); useRoom(m.room); gate.cfg = m.cfg; gate.raw = await rawKey(room, pw); gate.ok = true; gate.mine = true; saveRoom(); acct.save(); }
+  else if (locked(room) && !(gate.ok && gate.raw)) { const pw = F.jpw.value.trim(); if (!pw) return fail('방 비밀번호를 적어 주세요.'); gate.raw = await rawKey(room, pw); gate.ok = false; gate.tick = ''; }
+  if (mic && !await mic) micHelp = true; await ready; if (!world.map) return fail('그림을 불러오지 못했어요. 새로고침해 주세요.');
+  history.replaceState(null, '', '?room=' + room + (wantMoon ? '&v=moon' : '')); await useCfg(gate.cfg); [p.u, p.v] = hallSpot(); inside = true; connect(p);
 };
-const saveRoom = () => Rooms.save(room, { raw: locked(room) && gate.raw ? b64(gate.raw) : undefined, cfg: gate.cfg || undefined, tick: gate.tick || undefined, ok: gate.ok || undefined, name: gate.cfg?.name });
+target = room || null; acct.resume().then(m => { if (m) { signIn(m); next(); } else show('login'); });
+const saveRoom = () => Rooms.save(room, { raw: locked(room) && gate.raw ? b64(gate.raw) : undefined, cfg: gate.cfg || undefined, tick: gate.tick || undefined, ok: gate.ok || undefined, name: gate.cfg?.name, mine: amHost() || gate.cfg?.pub === ID?.pub || undefined });
 const amHost = () => !!ID && hostId === ID.uid, canInvite = () => !gate.cfg || gate.cfg.inv === 'all' || amHost() || grants.has(ID?.uid);
 async function useCfg(g) { gate.cfg = g; hostId = await hostOf(g).catch(() => null); const had = grants.has(ID?.uid); grants = new Set((g?.grant || []).map(x => x[0])); if (me && !had && grants.has(ID?.uid)) toast('방장이 초대 권한을 줬어요. 이제 친구를 초대할 수 있어요.', 4); if (g) $('roomT').textContent = g.name; $('share').classList.toggle('lock', !canInvite()); refreshPeople?.(); }
 // 방장만: 설정을 바꾸고 서명해서 모두에게 알린다
-async function setRoom(v) { if (!amHost()) return; const g = { ...gate.cfg, ...v }, now = [...people.values()].map(o => o.uid).filter(Boolean); g.in = [...new Set([ID.uid, ...g.in, ...now])].slice(-80); await seal(ID, g); await useCfg(g); saveRoom(); bus?.setCfg(g); }
+async function setRoom(v) { if (!amHost()) return; const g = { ...gate.cfg, ...v }, now = [...people.values()].map(o => o.uid).filter(Boolean); g.in = [...new Set([ID.uid, ...g.in, ...now])].slice(-80); await seal(ID, g); await useCfg(g); saveRoom(); acct.save(); bus?.setCfg(g); lobby.say?.(); }
+// 방에서 번호가 가장 앞선 사람만 목록에 알린다
+function advert() { if (!me || !hosted(room) || bus?.readyState !== 1) return null; for (const id of people.keys()) if (id < me.id) return null; const h = amHost() ? me : [...people.values()].find(o => o.uid === hostId); return { r: room, n: gate.cfg?.name || Rooms.get(room).name || '방', m: gate.cfg?.map || 'plaza', c: people.size + 1, h: h?.name || '', i: gate.cfg?.inv || 'all' }; }
 function connect(p) {
   const b = bus = window.roomBus = new RoomBus(room, gate);
   b.onair = (id, d) => { if (!blocked.has(id)) voice.hearAir(id, d); };
   b.onopen = () => b.send(JSON.stringify({ t: 'join', ...p, muted: !voice.mic || voice.muted }));
-  b.onmessage = ev => { const m = JSON.parse(ev.data); if (m.t === 'cfg') { useCfg(m.g).then(saveRoom); } else if (m.t === 'deny') { if (m.why === 'pw') { gate.raw = null; gate.ok = false; } leave({ pw: '비밀번호가 맞지 않아요. 다시 적어 주세요.', empty: '지금 방에 아무도 없어서 비밀번호를 확인할 수 없어요. 방장이 들어온 뒤에 다시 눌러 주세요.', invite: '초대받은 사람만 들어올 수 있는 방이에요. 방장이나 초대 권한이 있는 사람에게 초대 링크를 받아 주세요.' }[m.why]); if (m.why === 'pw') { $('pwBox').hidden = false; $('jpw').focus(); } } else if (m.t === 'full') leave(`방이 가득 찼어요. 최대 ${m.max}명까지 들어올 수 있어요.`); else handle(m); };
+  b.onmessage = ev => { const m = JSON.parse(ev.data); if (m.t === 'cfg') { useCfg(m.g).then(saveRoom); } else if (m.t === 'deny') { if (m.why === 'pw') { gate.raw = null; gate.ok = false; } if (m.why === 'invite') { gate.tick = ''; Rooms.save(room, { tick: undefined, ...(amHost() ? {} : { raw: undefined, ok: undefined }) }); gate.raw = null; gate.ok = false; } leave({ pw: '비밀번호가 맞지 않아요. 다시 적어 주세요.', empty: '지금 방에 아무도 없어서 비밀번호를 확인할 수 없어요. 방장이 들어온 뒤에 다시 눌러 주세요.', invite: locked(room) ? '이 초대는 지금 쓸 수 없어요. 새 초대를 받거나 비밀번호를 적어 주세요.' : '초대받은 사람만 들어올 수 있는 방이에요. 방장이나 초대 권한이 있는 사람에게 초대를 받아 주세요.' }[m.why]); } else if (m.t === 'full') leave(`방이 가득 찼어요. 최대 ${m.max}명까지 들어올 수 있어요.`); else handle(m); };
   b.onclose = () => {
     if (!inside || b !== bus) return;
     voice.closeAll(); [...people.keys()].forEach(remove); $('near').textContent = '연결이 끊겼어요. 다시 연결하는 중…';
@@ -95,7 +118,7 @@ function connect(p) {
 }
 function handle(m) {
   if (m.t === 'welcome') {
-    const old = me; retry = 0; gate.ok = true; saveRoom(); setTimeout(() => pals?.beat(true), 300); ice = m.iceServers; m.people.forEach(p => people.set(p.id, spawn(p)));
+    const old = me; retry = 0; gate.ok = true; saveRoom(); busyBtn(false); setTimeout(() => { pals?.beat(true); lobby.host(advert); }, 300); ice = m.iceServers; m.people.forEach(p => people.set(p.id, spawn(p)));
     if (old) { old.id = m.me.id; if (!moon && old.seat >= 0 && taken().has(old.seat)) goSeat(bestSeat()); push(); moon?.draw(); } else { me = spawn(m.me, true); me.muted = !voice.mic || voice.muted; }
     $('join').hidden = true; document.querySelectorAll('.in').forEach(x => { x.hidden = false; }); syncMic(); setDm(null); if (!old) { focus(); drawActs(); const back = lastMoon(); const first = gate.cfg?.map; if (back || wantMoon || first === 'moon') goMoon(back); else { if (first && first !== mapId && MAPS.some(q => q.id === first)) goMap(first).then(settle); toast('조이스틱으로 걷고, 빈자리를 누르면 앉아요.', 6); settle(); } } if (micHelp) { micHelp = false; soundSheet(); }
   } else if (m.t === 'enter') { people.set(m.p.id, spawn(m.p)); note(`${m.p.name} 님이 들어왔어요.`); if (amHost() && gate.cfg.inv === 'ok' && m.p.uid && !gate.cfg.in.includes(m.p.uid)) setRoom({}); }
@@ -123,12 +146,13 @@ function head(to, seat) {
   me.go = (me.go || 0) + 1; me.seat = seat; me.there = false; me.way = world.route(me, to); let len = 0, q = me; for (const w of me.way) { len += Math.hypot(w.x - q.x, w.y - q.y); q = w; } me.pace = (running ? RUN : WALK) * gait; me.dur = Math.min(30, len / me.pace + .15); const e = me.way[me.way.length - 1] || me; [me.u, me.v] = world.uv(e.x, e.y); push(); voice.move(pose());
 }
 function leave(msg = '') {
+  lobby.leave(people.size ? '' : room); acct.name && pals?.beat();
   if (moon) { moon.dispose(); moon = null; document.body.classList.remove('moon'); shown(); } try { sessionStorage.removeItem('moon'); } catch {}
   inside = false; const b = bus; bus = null; if (b) { b.onclose = null; b.close(); } voice.stop(); [...people.keys()].forEach(remove);
   if (me) { wipe(me); me = null; } retry = 0; keys.clear(); letGo(); log.length = 0;
-  document.querySelectorAll('.in').forEach(x => { x.hidden = true; }); closeSheet(); $('join').hidden = false; $('mk').hidden = !!room; $('pwBox').hidden = !room || !locked(room) || gate.ok; $('go').disabled = $('goQuiet').disabled = false; $('err').textContent = msg;
+  document.querySelectorAll('.in').forEach(x => { x.hidden = true; }); closeSheet(); $('join').hidden = false; busyBtn(false); if (msg) { show('enter', { n: gate.cfg?.name || Rooms.get(room).name || '방' }); $('err').textContent = msg; }
 }
-addEventListener('pagehide', () => { keepMoon(); pals?.bye(); if (bus?.readyState === 1) bus.close(); });
+addEventListener('pagehide', () => { keepMoon(); if (me && !people.size) lobby.leave(room); pals?.bye(); if (bus?.readyState === 1) bus.close(); });
 
 /* ---------- 장소 ---------- */
 async function goMap(id) {
@@ -248,14 +272,14 @@ function peopleSheet() {
 function hostSheet(b) {
   const g = gate.cfg, box = el('div', 'host'); b.append(box); box.append(el('b', '', '방 설정 (방장)')); const i = el('input', 'txt'); i.maxLength = 16; i.value = g.name; i.setAttribute('aria-label', '방 이름'); i.onchange = () => { const v = i.value.trim(); if (v && v !== gate.cfg.name) setRoom({ name: v }).then(() => toast('방 이름을 바꿨어요.')); }; box.append(el('span', 'lab', '방 이름'), i);
   const opt = (t, L, cur, f) => { const s = el('select', 'txt'); s.setAttribute('aria-label', t); L.forEach(([k, n]) => { const o = el('option', '', n); o.value = k; o.selected = k === cur; s.append(o); }); s.onchange = () => f(s.value); box.append(el('span', 'lab', t), s); }; opt('들어오면 시작할 맵', [...MAPS.map(m => [m.id, m.name]), ['moon', MOON.name]], g.map, v => setRoom({ map: v }).then(() => toast('다음에 들어오는 사람부터 여기서 시작해요.', 4))); opt('초대할 수 있는 사람', [['all', '모두'], ['ok', '내가 허락한 사람만']], g.inv, v => setRoom({ inv: v }).then(() => toast(v === 'ok' ? '참가자 목록에서 초대 권한을 줄 수 있어요.' : '이제 누구나 초대할 수 있어요.', 4)));
-  const c = el('button', '', '모두 내가 있는 맵으로 부르기'); c.onclick = () => { closeSheet(); tell({ t: 'act', k: 'come', text: moon ? 'moon' : mapId }); toast('모두에게 물어봤어요. 수락한 사람이 이쪽으로 와요.', 4); }; box.append(c, el('p', '', locked(room) ? '비밀번호가 걸린 방이에요. 비밀번호를 바꾸려면 새 방을 만들어 주세요.' : '비밀번호가 없는 방이에요. 비밀번호를 걸려면 새 방을 만들어 주세요.')); const n = el('button', '', '새 방 만들기'); n.onclick = () => { location.href = location.pathname; }; box.append(n);
+  const c = el('button', '', '모두 내가 있는 맵으로 부르기'); c.onclick = () => { closeSheet(); tell({ t: 'act', k: 'come', text: moon ? 'moon' : mapId }); toast('모두에게 물어봤어요. 수락한 사람이 이쪽으로 와요.', 4); }; box.append(c, el('p', '', locked(room) ? '비밀번호가 걸린 방이에요. 비밀번호를 바꾸려면 새 방을 만들어 주세요.' : '비밀번호가 없는 방이에요. 비밀번호를 걸려면 새 방을 만들어 주세요.')); const n = el('button', '', '방 나가기'); n.onclick = () => { leave(); home(); }; box.append(n);
 }
 function block(o, on) { if (on) { blocked.add(o.id); voice.forget(o.id); o.bEl.hidden = true; if (dm === o.id) setDm(null); } else blocked.delete(o.id); }
 $('who').onclick = peopleSheet;
-async function link() { const t = gate.cfg?.inv === 'ok' && ID ? '&i=' + await ID.ticket(room) : ''; return `${location.origin}${location.pathname}?room=${room}${t}`; }
+async function link() { const t = gate.cfg?.inv === 'ok' && ID ? '&i=' + await ID.ticket(room) : ''; return `${location.origin}${location.pathname}?room=${room}${t}${locked(room) && gate.raw ? '#k=' + b64(gate.raw) : ''}`; }
 $('share').onclick = async () => {
   if (!canInvite()) { const h = [...people.values()].find(o => o.uid === hostId); return sheet('초대 권한', b => { b.append(el('p', '', '이 방은 방장이 허락한 사람만 초대할 수 있어요.')); if (h) { const x = el('button', '', `${h.name} 님에게 권한 요청하기`); x.onclick = () => { closeSheet(); tell({ t: 'act', k: 'inv?', to: h.id }); toast('방장에게 요청했어요.'); }; b.append(x); } else b.append(el('p', '', '지금은 방장이 방에 없어요.')); }); }
-  const url = await link(), say = locked(room) ? ' 비밀번호는 따로 알려 주세요.' : ''; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { if (say) toast('비밀번호는 링크에 들어 있지 않아요. 따로 알려 주세요.', 5); return await navigator.share({ title: gate.cfg?.name || '별빛마을', url }); } await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요.' + say, 4); } catch (e) { if (e.name !== 'AbortError') sheet('초대 링크', b => { const p = el('p', '', url); p.style.cssText = 'user-select:all;-webkit-user-select:all;overflow-wrap:anywhere'; b.append(p); if (say) b.append(el('p', '', say.trim())); }); }
+  const url = await link(), say = locked(room) ? ' 이 링크로는 비밀번호 없이 들어와요.' : ''; try { if (navigator.share && matchMedia('(pointer:coarse)').matches) { if (say) toast('이 링크를 받은 사람은 비밀번호 없이 들어와요.', 5); return await navigator.share({ title: gate.cfg?.name || '별빛마을', url }); } await navigator.clipboard.writeText(url); toast('초대 링크를 복사했어요.' + say, 4); } catch (e) { if (e.name !== 'AbortError') sheet('초대 링크', b => { const p = el('p', '', url); p.style.cssText = 'user-select:all;-webkit-user-select:all;overflow-wrap:anywhere'; b.append(p); if (say) b.append(el('p', '', say.trim())); }); }
 };
 
 /* ---------- 친구와 방장 ---------- */
@@ -273,16 +297,16 @@ function social(o, k, text) {
 const grant = (o, on) => { if (!o.uid || !o.pub) return; const L = gate.cfg.grant.filter(x => x[0] !== o.uid); if (on) L.push([o.uid, o.pub]); setRoom({ grant: L }); toast(on ? `${o.name} 님에게 초대 권한을 줬어요.` : `${o.name} 님의 초대 권한을 거뒀어요.`); };
 const goPlace = k => k === 'moon' ? goMoon() : moon ? goStar(k) : goMap(k);
 async function callPal(f) { if (!canInvite()) return $('share').onclick(); const u = new URL(await link()); pals.send(f.uid, { t: 'inv', room, i: u.searchParams.get('i') || '', rn: gate.cfg?.name || '', key: locked(room) && gate.raw ? b64(gate.raw) : '' }); toast(`${f.name} 님에게 초대를 보냈어요.`); }
-function palInvite(f, m) { if (m.room === room && me) return; askCard(`${f.name} 님이 ${m.rn ? `'${String(m.rn).slice(0, 16)}'` : '방'}에 초대했어요.`, '가기', '다음에', () => { Rooms.save(m.room, { tick: m.i || undefined, raw: m.key || undefined, ok: m.key ? true : undefined, name: String(m.rn || '').slice(0, 16) }); try { sessionStorage.removeItem('moon'); } catch {} location.href = `${location.pathname}?room=${m.room}${m.i ? '&i=' + encodeURIComponent(m.i) : ''}`; }); }
+function palInvite(f, m) { if (m.room === room && me) return; if (!me) { const i = got.findIndex(q => q[1].room === m.room); if (i >= 0) got.splice(i, 1); got.unshift([f, m]); got.length = Math.min(5, got.length); if (view === 'home') drawInv(); if (busy1()) return; } askCard(`${f.name} 님이 ${m.rn ? `'${String(m.rn).slice(0, 16)}'` : '방'}에 초대했어요. 비밀번호 없이 들어갈 수 있어요.`, '가기', '다음에', () => { history.replaceState(null, '', location.pathname); target = null; take(m); }); } const busy1 = () => $('join').classList.contains('busy');
 // 가까이 만나면 아래에 '친구 추가'가 나온다
 function near1() { const b = $('meet'); let o = null, bd = moon ? 1.7 : 150; if (me && pals && !document.body.classList.contains('drive') && $('sheet').hidden) for (const q of people.values()) { if (!q.uid || !here(q) || blocked.has(q.id) || passed.has(q.uid) || pals.has(q.uid) || wanted.get(q.uid) > Date.now() - 60000) continue; const d = moon ? dist(me, q) : Math.hypot(q.x - me.x, q.y - me.y); if (d < bd) { bd = d; o = q; } } b.hidden = !o; if (o && b.dataset.id !== o.id) { b.dataset.id = o.id; b.firstChild.textContent = `${o.name} 님 친구 추가`; } }
 $('meet').firstChild.onclick = () => befriend(people.get($('meet').dataset.id)); $('meet').lastChild.onclick = () => { const o = people.get($('meet').dataset.id); if (o) passed.add(o.uid); near1(); }; setInterval(near1, 400);
 $('set').onclick = () => sheet('설정', b => { const sc = el('button', '', '소리 점검'); sc.onclick = soundSheet; b.append(sc);
   { b.append(el('b', 'cap', '맵 변경')); b.append(el('p', '', '내 화면만 바뀌어요.')); const r = el('div', 'seats'); for (const m of [...MAPS, { id: 'moon', name: MOON.name }]) { const on = m.id === 'moon' ? !!moon : !moon && m.id === mapId, x = el('button', on ? 'on' : '', m.name); x.onclick = () => { closeSheet(); if (!on) goPlace(m.id); }; r.append(x); } b.append(r); }
-  if (amHost()) hostSheet(b); else { const n = el('button', '', '새 방 만들기'); n.style.marginTop = '12px'; n.onclick = () => { location.href = location.pathname; }; b.append(n); }
+  if (amHost()) hostSheet(b); else { const n = el('button', '', '방 나가기'); n.style.marginTop = '12px'; n.onclick = () => { leave(); home(); }; b.append(n); }
   const slide = (t, val, max, f) => { b.append(el('b', 'cap', t)); const v = el('input'); v.type = 'range'; v.min = 0; v.max = max; v.step = .05; v.value = val; v.setAttribute('aria-label', t + ' 크기'); v.oninput = () => f(+v.value); b.append(v); };
   slide('친구 목소리', voice.vol, 1.5, v => { voice.vol = v; store.set('vVoice', v); }); if (moon) { slide('배경음악', moon.vol.mus, 1, v => moon.volumes({ mus: v })); slide('효과음과 자연 소리', moon.vol.fx, 1, v => moon.volumes({ fx: v })); } else slide('배경 소리', sound.vol, 1, v => { sound.volume(v); store.set('vol', v); });
-  b.append(el('b', 'cap', '내 모습')); const r = el('div', 'row'); PEOPLE.forEach(([k, n]) => { const x = el('button', 'pick' + (k === me.av ? ' on' : '')), i = el('img'); x.style.padding = 0; x.setAttribute('aria-label', n); i.src = face(k); i.alt = ''; i.style.cssText = 'width:62px;height:75px'; x.append(i); x.onclick = () => { if (me.av !== k) { me.av = k; store.set('av', k); dress(me); push(); } r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r);
+  b.append(el('b', 'cap', '내 모습')); const r = el('div', 'row'); PEOPLE.forEach(([k, n]) => { const x = el('button', 'pick' + (k === me.av ? ' on' : '')), i = el('img'); x.style.padding = 0; x.setAttribute('aria-label', n); i.src = face(k); i.alt = ''; i.style.cssText = 'width:62px;height:75px'; x.append(i); x.onclick = () => { if (me.av !== k) { me.av = k; store.set('av', k); acct.set({ av: k }); dress(me); push(); } r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r);
   const seg = (title, opts, cur, f) => { b.append(el('b', 'cap', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); }; seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 2 : 0; if (moon) return moon.setLevel(k); resize(); focus(); });
   if (moon) seg('시간 (내 화면만)', [['day', '아침'], ['dusk', '노을'], ['night', '밤']], moon.tod, k => moon.setTime(k));
   if (moon) seg('멀미 줄이기', [[false, '끄기'], [true, '켜기']], !!store.get('calm'), k => store.set('calm', k));
@@ -401,6 +425,6 @@ setInterval(() => { // 음성 거리와 안내. 화면이 가려져도 돈다
   const who = a => a.length > 3 ? `${a.slice(0, 2).join(', ')} 외 ${a.length - 2}명과` : `${a.join(', ')} 님과`; const t = on.length ? (voice.mic && !voice.muted ? `${who(on)} 이야기할 수 있어요` : `${on[0]} 님이 들려요. 내 마이크는 꺼져 있어요`) : wait.length ? `${wait[0]} 님 마이크가 꺼져 있어요` : people.size && !beside().length ? `${[...people.values()][0].name} 님은 ${moon ? '별빛마을' : MOON.name}에 있어요` : people.size ? '가까이 가면 목소리가 들려요' : '초대 링크를 보내 친구를 불러 보세요'; if ($('near').textContent !== t) $('near').textContent = t;
 }, 200);
 document.addEventListener('visibilitychange', () => { if (!document.hidden && inside) voice.ac?.resume(); }); for (const ev of ['pointerdown', 'touchend', 'click']) addEventListener(ev, () => { if (inside && voice.ac && voice.ac.state !== 'running') voice.ac.resume(); }); // iPhone은 손을 뗄 때만 소리를 다시 켤 수 있다
-window.madang = { goMoon, goStar, get moon() { return moon; }, world, people, voice, cam, act: doAct, sit: sitToggle, goSeat, goMap, tap, get me() { return me; }, get mapId() { return mapId; }, get room() { return room; }, gate, get pals() { return pals; }, get host() { return hostId; }, setRoom, befriend, goPlace, get lvl() { return lvl; } }; // 점검용
+window.madang = { goMoon, goStar, get moon() { return moon; }, world, people, voice, cam, act: doAct, sit: sitToggle, goSeat, goMap, tap, get me() { return me; }, get mapId() { return mapId; }, get room() { return room; }, gate, acct, lobby, net, show, get view() { return view; }, get pals() { return pals; }, get host() { return hostId; }, setRoom, befriend, goPlace, get lvl() { return lvl; } }; // 점검용
 voice.vol = store.get('vVoice') ?? 1; resize(); addEventListener('resize', () => { if (moon) return; const c = me && !loose; resize(); if (c) focus(); });
-const ready = goMap('plaza'); ready.then(() => { requestAnimationFrame(frame); if (world.map) { $('go').textContent = '마이크 켜고 들어가기'; $('go').disabled = $('goQuiet').disabled = false; } else $('go').textContent = '불러오지 못했어요. 새로고침해 주세요'; });
+const ready = goMap('plaza'); ready.then(() => requestAnimationFrame(frame));
