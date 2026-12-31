@@ -35,7 +35,7 @@ export class RoomBus {
         if (err || this.readyState === 3) return;
         c.ready = true;
         if (this.readyState === 0) { this.readyState = 1; this.onopen && this.onopen(); }
-        else if (this.joined) this.post('all', { t: 'hi', p: this.me, ...this.papers() });
+        else if (this.joined) this.post0(), this.post('all', { t: 'hi', p: this.me, ...this.papers() });
       }));
       c.on('close', () => { c.ready = false; if (this.readyState === 1 && !this.clients.some(x => x.ready)) this.fail(); });
       c.on('error', () => {});
@@ -143,6 +143,8 @@ export class RoomBus {
     this.me = this.clean({ ...m, seat: -1 }, this.id);
     this.post('all', { t: 'knock', g: this.cfg || undefined }); if (this.door) this.ring('?');
     const enter = async late => {
+      if (this.readyState !== 1) return;
+      if (!this.people.size && !this.cfg && !late && /^[ko]-/.test(this.room)) for (let i = 0; i < 35 && !this.sure && !this.people.size && this.readyState === 1; i++) await new Promise(r => setTimeout(r, 100)); // 남겨 둔 방 설정이 올 때까지 잠깐 기다린다
       if (this.readyState !== 1) return;
       if (this.door && !this.o.ok && !this.sure && !this.people.size) { if (!late && !this.home) { this.ring('?'); this.post('all', { t: 'knock' }); setTimeout(() => enter(true), 2500); return; } if (!late) { await new Promise(r => setTimeout(r, 900)); } if (this.readyState !== 1) return; if (!this.people.size && !this.sure) { this.emit({ t: 'deny', why: this.home ? 'pw' : 'empty' }); return; } }
       if (this.people.size >= MAX_PEOPLE) { this.emit({ t: 'full', max: MAX_PEOPLE }); return; }
