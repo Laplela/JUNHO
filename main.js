@@ -103,7 +103,7 @@ async function useCfg(g) { gate.cfg = g; hostId = await hostOf(g).catch(() => nu
 // 방장만: 설정을 바꾸고 서명해서 모두에게 알린다
 async function setRoom(v) { if (!amHost()) return; const g = { ...gate.cfg, ...v }, now = [...people.values()].map(o => o.uid).filter(Boolean); g.in = [...new Set([ID.uid, ...g.in, ...now])].slice(-80); await seal(ID, g); await useCfg(g); saveRoom(); acct.save(); bus?.setCfg(g); lobby.say?.(); }
 // 방에서 번호가 가장 앞선 사람만 목록에 알린다
-function advert() { if (!me || !hosted(room) || bus?.readyState !== 1) return null; for (const id of people.keys()) if (id < me.id) return null; const h = amHost() ? me : [...people.values()].find(o => o.uid === hostId); return { r: room, n: gate.cfg?.name || Rooms.get(room).name || '방', m: gate.cfg?.map || 'plaza', c: people.size + 1, h: h?.name || '', i: gate.cfg?.inv || 'all' }; }
+function advert() { if (!me || !hosted(room) || bus?.readyState !== 1) return null; const rank = [...people.keys()].filter(id => id < me.id).length, h = amHost() ? me : [...people.values()].find(o => o.uid === hostId); return { rank, r: room, n: gate.cfg?.name || Rooms.get(room).name || '방', m: gate.cfg?.map || 'plaza', c: people.size + 1, h: h?.name || '', i: gate.cfg?.inv || 'all' }; }
 function connect(p) {
   const b = bus = window.roomBus = new RoomBus(room, gate);
   b.onair = (id, d) => { if (!blocked.has(id)) voice.hearAir(id, d); };
