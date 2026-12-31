@@ -31,7 +31,7 @@ export class RoomBus {
         will: { topic: this.topic + '/all', payload: will, qos: 0, retain: false },
       });
       this.clients.push(c);
-      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/air', this.topic + '/' + this.id, ...(this.door ? [this.door] : [])], err => {
+      c.on('connect', () => c.subscribe([this.topic + '/all', this.topic + '/air', this.topic + '/' + this.id, this.topic + '/cfg', ...(this.door ? [this.door, this.door + '/set'] : [])], err => {
         if (err || this.readyState === 3) return;
         c.ready = true;
         if (this.readyState === 0) { this.readyState = 1; this.onopen && this.onopen(); }
@@ -41,6 +41,8 @@ export class RoomBus {
       c.on('error', () => {});
       c.on('message', (topic, data) => {
         if (topic.endsWith('/air')) { this.hear(data).catch(() => {}); return; }
+        if (topic.endsWith('/cfg')) { this.in = this.in.then(async () => { const m = await this.open(data); this.sure = true; await this.adopt(m.g); }).catch(() => {}); return; }
+        if (this.door && topic === this.door + '/set') { this.open(data, this.dkey).then(() => { this.home = true; }, () => {}); return; }
         if (topic === this.door) { this.knocked(data).catch(() => {}); return; }
         this.in = this.in.then(async () => this.receive(await this.open(data))).catch(() => {});
       });
@@ -53,7 +55,9 @@ export class RoomBus {
   async knocked(data) { const m = await this.open(data, this.dkey); if (m.v === '?' && this.joined) this.ring('!'); if (m.v === '!') this.home = true; }
   // 방 설정은 방장 서명이 맞고 더 새것일 때만 받아들인다
   async adopt(g) { if (!g || g.n <= (this.cfg?.n || 0) || !await checkCfg(this.room, g)) return; const was = this.cfg; this.cfg = g; this.emit({ t: 'cfg', g, first: !was }); if (this.o.me && !await allowed(this.room, g, this.o.me.uid, this.o.tick)) this.emit({ t: 'deny', why: 'invite' }); }
-  setCfg(g) { this.cfg = g; this.post('all', { t: 'cfg', g }); this.emit({ t: 'cfg', g }); }
+  setCfg(g) { this.cfg = g; this.post0(); this.post('all', { t: 'cfg', g }); this.emit({ t: 'cfg', g }); }
+  // 방 설정을 방 열쇠로 잠가 남겨 둔다. 방장이 없어도 초대받은 사람이 방 이름과 시작맵을 알고, 비밀번호가 맞는지도 확인할 수 있다
+  async post0() { if (!this.cfg) return; const d = await this.seal({ g: this.cfg }), e = this.door ? await this.seal({ v: 1 }, this.dkey) : null; for (const c of this.clients) if (c.ready) { c.publish(this.topic + '/cfg', d, { qos: 1, retain: true }); if (e) c.publish(this.door + '/set', e, { qos: 1, retain: true }); } }
   who(x) { return { ...x.p, uid: x.uid, pub: x.pub }; }
   async seal(msg, key = this.key) {
     const iv = crypto.getRandomValues(new Uint8Array(12));
@@ -140,9 +144,9 @@ export class RoomBus {
     this.post('all', { t: 'knock', g: this.cfg || undefined }); if (this.door) this.ring('?');
     const enter = async late => {
       if (this.readyState !== 1) return;
-      if (this.door && !this.o.ok && !this.people.size) { if (!late && !this.home) { this.ring('?'); this.post('all', { t: 'knock' }); setTimeout(() => enter(true), 2500); return; } if (!late) { await new Promise(r => setTimeout(r, 900)); } if (this.readyState !== 1) return; if (!this.people.size) { this.emit({ t: 'deny', why: this.home ? 'pw' : 'empty' }); return; } }
+      if (this.door && !this.o.ok && !this.sure && !this.people.size) { if (!late && !this.home) { this.ring('?'); this.post('all', { t: 'knock' }); setTimeout(() => enter(true), 2500); return; } if (!late) { await new Promise(r => setTimeout(r, 900)); } if (this.readyState !== 1) return; if (!this.people.size && !this.sure) { this.emit({ t: 'deny', why: this.home ? 'pw' : 'empty' }); return; } }
       if (this.people.size >= MAX_PEOPLE) { this.emit({ t: 'full', max: MAX_PEOPLE }); return; }
-      this.joined = true;
+      this.joined = true; this.post0();
       this.emit({ t: 'welcome', me: { ...this.me }, people: [...this.people.values()].map(x => this.who(x)), iceServers: ICE });
       this.post('all', { t: 'hi', p: this.me, ...this.papers() });
       this.beat = setInterval(() => {
