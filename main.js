@@ -367,7 +367,7 @@ const MW = () => world.map?.w || SIZE, MH = () => world.map?.h || SIZE, least = 
 let zoom = Math.min(3, Math.max(.3, store.get('zoom') || 1)); // 사람이 고른 화면 크기. 1이 기본
 function zoomTo(z) { if (moon) return; want.z = Math.min(Math.min(3, base() * 2.2), Math.max(least(), z)); zoom = want.z / base(); store.set('zoom', zoom); hold(want); if (me && !loose) center(); zoomKeys(); }
 function zoomKeys() { $('zout').disabled = want.z <= least() * 1.01; $('zin').disabled = want.z >= Math.min(3, base() * 2.2) * .99; }
-$('zin').onclick = () => moon ? moon.zoom(1 / 1.25) : zoomTo(want.z * 1.25); $('zout').onclick = () => moon ? moon.zoom(1.25) : zoomTo(want.z / 1.25);
+$('vw').onclick = () => moon?.flip(); $('zin').onclick = () => moon ? moon.zoom(1 / 1.25) : zoomTo(want.z * 1.25); $('zout').onclick = () => moon ? moon.zoom(1.25) : zoomTo(want.z / 1.25);
 function resize() { vw = innerWidth; vh = innerHeight; dpr = Math.min([2, 1.4, 1][lvl], devicePixelRatio || 1); cv.width = vw * dpr; cv.height = vh * dpr; want.z = base() * zoom; hold(want); Object.assign(cam, want); zoomKeys(); }
 function hold(c) { c.z = Math.min(3, Math.max(least(), c.z)); const a = vw / 2 / c.z, b = vh / 2 / c.z; c.x = Math.min(MW() - a, Math.max(a, c.x)); const low = me ? (vh > vw ? 60 : 105) / c.z : 0; c.y = Math.min(MH() - b + low, Math.max(b - (me ? 26 / c.z : 0), c.y)); return c; }
 const sx = x => (x - cam.x) * cam.z + vw / 2, sy = y => (y - cam.y) * cam.z + vh / 2, ux = x => (x - vw / 2) / cam.z + cam.x, uy = y => (y - vh / 2) / cam.z + cam.y;

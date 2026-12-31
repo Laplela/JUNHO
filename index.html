@@ -13,8 +13,8 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=st15">
-<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st15","./town.js":"./town.js?v=st15","./bus.js":"./bus.js?v=st15","./gear.js":"./gear.js?v=st15","./moon/wear.js":"./moon/wear.js?v=st15","./account.js":"./account.js?v=st15","./room.js":"./room.js?v=st15","./voice.js":"./voice.js?v=st15","./sound.js":"./sound.js?v=st15","./moon.js":"./moon.js?v=st15","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st15","./moon/kit.js":"./moon/kit.js?v=st15","./moon/land.js":"./moon/land.js?v=st15","./moon/scene.js":"./moon/scene.js?v=st15","./moon/places.js":"./moon/places.js?v=st15","./moon/park.js":"./moon/park.js?v=st15","./moon/body.js":"./moon/body.js?v=st15","./moon/cars.js":"./moon/cars.js?v=st15","./moon/audio.js":"./moon/audio.js?v=st15"}}</script>
+<link rel="stylesheet" href="style.css?v=st16">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st16","./town.js":"./town.js?v=st16","./bus.js":"./bus.js?v=st16","./gear.js":"./gear.js?v=st16","./moon/wear.js":"./moon/wear.js?v=st16","./account.js":"./account.js?v=st16","./room.js":"./room.js?v=st16","./voice.js":"./voice.js?v=st16","./sound.js":"./sound.js?v=st16","./moon.js":"./moon.js?v=st16","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st16","./moon/kit.js":"./moon/kit.js?v=st16","./moon/land.js":"./moon/land.js?v=st16","./moon/scene.js":"./moon/scene.js?v=st16","./moon/places.js":"./moon/places.js?v=st16","./moon/park.js":"./moon/park.js?v=st16","./moon/body.js":"./moon/body.js?v=st16","./moon/cars.js":"./moon/cars.js?v=st16","./moon/audio.js":"./moon/audio.js?v=st16"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -32,7 +32,7 @@
 
 
 <div id="stick" class="in" hidden role="application" aria-label="조이스틱. 끌면 그 방향으로 걸어요"><i></i></div>
-<div id="zoom" class="in" hidden role="group" aria-label="화면 크기"><button type="button" id="zout" aria-label="화면 축소" title="화면 축소"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21M7.800 10.500h5.400"/></svg></button><button type="button" id="zin" aria-label="화면 확대" title="화면 확대"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21M7.800 10.500h5.400M10.500 7.800v5.400"/></svg></button></div>
+<div id="zoom" class="in" hidden role="group" aria-label="화면 크기"><button type="button" id="zout" aria-label="화면 축소" title="화면 축소"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21M7.800 10.500h5.400"/></svg></button><button type="button" id="zin" aria-label="화면 확대" title="화면 확대"><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500 21 21M7.800 10.500h5.400M10.500 7.800v5.400"/></svg></button><button type="button" id="vw" class="only3" hidden><svg viewBox="0 0 24 24"><path d="M2.500 12s3.500-6.500 9.500-6.500S21.500 12 21.500 12s-3.500 6.500-9.500 6.500S2.500 12 2.500 12z"/><circle cx="12" cy="12" r="2.800"/></svg><b>1인칭</b></button></div>
 <nav id="side" class="in" hidden aria-label="행동"><div id="acts"></div><button type="button" id="fold"></button></nav>
 <footer id="bar" class="in" hidden>
   <div id="meet" hidden><button type="button"></button><button type="button" aria-label="이번에는 넘기기">×</button></div>
@@ -92,6 +92,6 @@
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script type="module" src="main.js?v=st15"></script>
+<script type="module" src="main.js?v=st16"></script>
 </body>
 </html>

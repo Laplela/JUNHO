@@ -111,3 +111,10 @@ body.moon #side .sig.on{background:rgba(120,64,8,.8);color:#ffd79a;border-color:
 .dot:is(i){display:inline-block;width:9px;height:9px;border-radius:50%;background:#8b8494;margin-right:5px;flex:none}i.dot.on{background:#35d07f;box-shadow:0 0 0 2px rgba(20,60,40,.55)}.mugw{position:relative;display:block;flex:none}.mugw i.dot{position:absolute;right:-3px;bottom:-1px;width:13px;height:13px;margin:0;border:2px solid #2a1a45;box-shadow:none}.pal.on small::before{display:none}.find{display:flex;gap:8px;margin-top:4px}.find .txt{margin:0;flex:1;min-width:0}.find button{flex:none;min-height:46px}.find .go,.pal .go{background:var(--cream);color:var(--solid)}#bPals.new{border-color:#ffcf8a}#bPals.new small{color:#ffdca6;opacity:1}
 #idBox{position:relative}#idChk{position:absolute;right:5px;top:26px;min-height:36px;padding:0 12px;font-size:13px;background:var(--cream);color:var(--solid);border-radius:10px}#idMsg{display:block;font-size:13px;margin:-6px 0 8px}#idMsg:empty{display:none}#idMsg.yes{color:#7fe3ae}#idMsg.no{color:#ff9a8a}
 .it i{overflow:visible}.it{overflow:hidden}
+/* 시점 바꾸기: 어디서나 한 번에 */
+body:not(.moon) #vw{display:none!important}#zoom #vw{width:auto;display:flex;align-items:center;gap:5px;padding:0 13px 0 10px;border-radius:20px}#zoom #vw[hidden]{display:none}#vw svg{width:20px;height:20px}#vw b{font-size:13px;font-weight:700;white-space:nowrap}
+/* 기구를 탈 때는 쓰지 않는 조이스틱을 치워 풍경을 가리지 않는다 */
+body.moon.ride3 #stick{display:none}body.moon.ride3 #zoom{bottom:calc(94px + var(--sb))}body.moon.ride3 #zoom{left:calc(14px + env(safe-area-inset-left))}
+@media(max-height:560px) and (min-width:560px){body.moon.ride3 #zoom{bottom:calc(70px + var(--sb))}body.drive #zoom{display:flex}body.drive #zoom #zin,body.drive #zoom #zout{display:none}}
+body.moon.ride3 #near{display:none}
+@media(max-height:560px) and (min-width:560px){body.moon.ride3 #zoom{top:auto;left:calc(14px + env(safe-area-inset-left));bottom:calc(70px + var(--sb))}body.moon.ride3 #tip3{top:calc(12px + var(--st));left:150px;right:270px}}
