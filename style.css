@@ -118,3 +118,6 @@ body.moon.ride3 #stick{display:none}body.moon.ride3 #zoom{bottom:calc(94px + var
 @media(max-height:560px) and (min-width:560px){body.moon.ride3 #zoom{bottom:calc(70px + var(--sb))}body.drive #zoom{display:flex}body.drive #zoom #zin,body.drive #zoom #zout{display:none}}
 body.moon.ride3 #near{display:none}
 @media(max-height:560px) and (min-width:560px){body.moon.ride3 #zoom{top:auto;left:calc(14px + env(safe-area-inset-left));bottom:calc(70px + var(--sb))}body.moon.ride3 #tip3{top:calc(12px + var(--st));left:150px;right:270px}}
+/* 조이스틱은 조금 아래로, 1인칭·3인칭 버튼은 확대·축소 바로 위에 */
+#stick{bottom:calc(74px + var(--sb))}#zoom{bottom:calc(200px + var(--sb));flex-wrap:wrap;width:88px}#zoom #vw{order:-1;flex:0 0 88px;justify-content:center;padding:0}body.moon.ride3 #zoom{bottom:calc(74px + var(--sb))}
+@media(max-height:560px) and (min-width:560px){#stick{bottom:calc(62px + var(--sb))}#zoom{bottom:calc(188px + var(--sb))}body.moon.ride3 #zoom{bottom:calc(66px + var(--sb))}}
