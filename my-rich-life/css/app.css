@@ -108,3 +108,9 @@ p,b,h1,h2,h3,span,small,button,.bub{overflow-wrap:anywhere;text-overflow:clip}
 .ctl .row{flex-wrap:nowrap!important}.ctl .row>.btn{min-width:0;padding:8px 8px}.ctl .btn.t{font-size:clamp(14px,.9375rem,17px)}
 #toast{top:calc(var(--st) + 6px);padding:10px 18px;line-height:1.35}
 @media(max-height:700px){.ctl{gap:5px;padding-top:5px}.hint{padding:7px 12px;gap:2px}.talk .tl{min-height:46px}}
+/* 화면 끝까지 채우고 메뉴는 아래로, 메인 장면은 크게 */
+#app{height:var(--ah,100dvh)}#sheet{bottom:auto;height:var(--ah,100%)}
+.tabs{padding-bottom:max(0px,calc(var(--sb) - 16px))}.tab{min-height:58px}
+.hero{height:clamp(330px,calc(var(--ah,100dvh)*.6),560px)}.hero .who{bottom:26px;height:min(90%,calc(100% - 44px))}
+#more{width:44px;height:44px}
+@media(max-height:620px){.hero{min-height:270px;height:52vh}}@media(max-height:520px){.hero{min-height:260px;height:260px}}

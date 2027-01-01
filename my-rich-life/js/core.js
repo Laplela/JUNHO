@@ -26,7 +26,7 @@ export const applyMeta=()=>{document.documentElement.lang=meta.lang;document.doc
 // 아래에 내용이 더 있으면 내려 보기 단추를 띄운다. 누르면 한 화면씩 내려간다
 const more=document.createElement('button');more.id='more';more.type='button';more.hidden=true;more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';document.body.append(more);
 const box=()=>!sheetEl.hidden?$('.sh'):$('.win')||$('.bubs')||$('.game .view');
-let mq=0;const chk=()=>{mq=0;const b=box(),left=b?b.scrollHeight-b.scrollTop-b.clientHeight:0;if(!b||left<36){more.hidden=true;return}const r=b.getBoundingClientRect();more.hidden=false;more.setAttribute('aria-label',L('아래 내용 더 보기','Scroll down'));more.style.left=(r.right-62)+'px';more.style.top=(Math.min(r.bottom,innerHeight)-60)+'px'};
+let mq=0;const chk=()=>{mq=0;const b=box(),left=b?b.scrollHeight-b.scrollTop-b.clientHeight:0;if(!b||left<36||b.querySelector('.hero')){more.hidden=true;return}const r=b.getBoundingClientRect();more.hidden=false;more.setAttribute('aria-label',L('아래 내용 더 보기','Scroll down'));more.style.left=(b.matches('.bubs')?r.right-54:r.left+r.width/2-22)+'px';more.style.top=(Math.min(r.bottom,$('#app').getBoundingClientRect().bottom)-54)+'px'};
 export const moreCheck=()=>{if(!mq)mq=requestAnimationFrame(chk)};
 more.addEventListener('click',()=>{const b=box();b&&b.scrollBy({top:b.clientHeight*.8,behavior:document.body.classList.contains('still')?'auto':'smooth'})});
 document.addEventListener('scroll',moreCheck,true);addEventListener('resize',moreCheck);new MutationObserver(moreCheck).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
