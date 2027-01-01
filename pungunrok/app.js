@@ -3,6 +3,38 @@
   // src/ui/nav.ts
   var nav = {};
 
+  // src/ui/update.ts
+  var due = false;
+  var reload = () => {
+    due = false;
+    location.reload();
+  };
+  function fresher() {
+    if (!due) return false;
+    reload();
+    return true;
+  }
+  function watch() {
+    if (!("serviceWorker" in navigator)) return;
+    const sw = navigator.serviceWorker;
+    sw.addEventListener("message", (e) => {
+      if (e.data !== "update") return;
+      e.source?.postMessage("ok");
+      due = true;
+      if (document.querySelector(".art .sub")) reload();
+    });
+    sw.register("sw.js", { updateViaCache: "none" }).then((r) => {
+      const look = () => {
+        if (!document.hidden) r.update().catch(() => {
+        });
+      };
+      document.addEventListener("visibilitychange", look);
+      setInterval(look, 30 * 6e4);
+      return sw.ready;
+    }).then((r) => r.active?.postMessage("voice")).catch(() => {
+    });
+  }
+
   // src/engine/types.ts
   var PASS = -1;
   var defaultSetup = (kind, size = 0) => ({
@@ -22,10 +54,16 @@
     const s = Math.max(0, Math.min(100, skill)), f = (a, b) => 0.5 + 0.5 * Math.min(1, (s - a) / (b - a));
     return s < 50 ? { level: 0, ease: 1 - s / 50, share: 1 } : s < 66 ? { level: 1, ease: 0, share: f(50, 65) } : s < 86 ? { level: 2, ease: 0, share: f(66, 85) } : { level: 3, ease: 0, share: f(86, 100) };
   }
-  var LEVEL_SKILL = [8, 36, 68, 100];
+  var LEVEL_SKILL = [3, 30, 64, 100];
+  var loose = (ease, r) => ease > 0.5 || r < ease * 1.9;
+  var slip = (ease) => 0.52 * ease ** 1.6;
+  var fixedSkill = (mode2, no) => {
+    const [a, b] = [[0, 22], [20, 46], [50, 74], [86, 100]][mode2];
+    return Math.round(a + (b - a) * (no - 1) / 39);
+  };
   var stageSkill = (no) => {
     const t = (no - 1) / 39;
-    return Math.round(100 * (0.55 * t + 0.45 * t * t));
+    return Math.round(100 * (0.35 * t + 0.65 * t * t));
   };
   var Rng = class {
     s;
@@ -590,6 +628,19 @@
         }
         return { v, open4 };
       };
+      const oops = rng.float() < slip(ease);
+      if (oops) {
+        const l = [];
+        for (let p = 0; p < NN; p++) if (!g.b[p] && g.legal(p) && g.cls[c][p] < C_FOUR && g.cls[o][p] < C_FOUR) {
+          let t = 0;
+          for (const d of [-16, -15, -14, -1, 1, 14, 15, 16]) {
+            const q = p + d;
+            if (q >= 0 && q < NN && g.b[q] && Math.abs(q % N - p % N) < 2) t++;
+          }
+          if (t) l.push(p);
+        }
+        if (l.length) return l[rng.int(l.length)];
+      }
       let guard = false;
       for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, o).open4) guard = true;
       let mine = -1;
@@ -630,9 +681,14 @@
         for (let p = 0; p < NN; p++) if (g.legal(p)) return one(p, -1);
         return done(-1, -1, [], 0);
       }
+      const ez = o.exact ? 0 : o.ease ?? 0;
+      if (ez > 0.3 && g.cnt[c][C_FIVE] + g.cnt[3 - c][C_FIVE] > 0 && rng.float() < slip(ez) * 0.6) {
+        const p = this.easy(1, rng);
+        if (p >= 0) return one(p, 0);
+      }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
       const ease = o.exact ? 0 : o.ease ?? 0;
-      if (ease > 0.3) {
+      if (ease && loose(ease, rng.float())) {
         const p = this.easy(ease, rng);
         if (p >= 0) return one(p, Math.tanh((g.tot[c] - g.tot[3 - c]) / 900));
       }
@@ -1267,22 +1323,22 @@
     }
     /** 쉬운 상대: 한 수 앞만 본다. 큰 기물을 잡히는 자리로 옮기지는 않지만, 공격받는 기물이나 공짜 기물을 놓칠 때가 있다 */
     easy(ease, rng, moves) {
-      const g = this.g, me = g.turn, op = 3 - me, see = 1 - ease * 0.62, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
+      const g = this.g, me = g.turn, op = 3 - me, oops = rng.float() < slip(ease), see = oops ? 0 : 1 - ease * 0.72, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
       const noticed = /* @__PURE__ */ new Map();
       for (let s = 0; s < S; s++) {
         const p = g.b[s];
-        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA ? Math.max(see, 0.8) : see));
+        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA && !oops ? Math.max(see, 0.7) : see));
       }
       let best = moves[0], bv = -INF2;
       const base = g.score;
       for (const m of moves) {
         const f = from(m), t = to(m), v = MV[g.b[f] & 7], king = (g.b[f] & 7) === KING, cap = g.b[t] ? MV[g.b[t] & 7] : 0;
         let r = 0;
-        if (cap && (t === lastTo || rng.float() < see)) r += cap;
+        if (cap && (t === lastTo && !oops || rng.float() < see)) r += cap;
         if (!king && noticed.get(f)) r += v * 0.7;
         g.make(m);
         const pos = (g.score - base) * sgn - cap;
-        if (!king && g.attacked(t, op) && rng.float() < 1 - ease * (v >= 1300 ? 0.08 : v >= 500 ? 0.3 : 0.42)) r -= v * (g.attacked(t, me) ? 0.55 : 1);
+        if (!king && g.attacked(t, op) && rng.float() < (oops ? 0.25 : 1 - ease * (v >= 1300 ? 0.15 : 0.42))) r -= v * (g.attacked(t, me) ? 0.55 : 1);
         if (g.inCheck()) r += 20 * (1 - ease);
         g.unmake();
         r += pos * (1.2 - ease * 0.6) + rng.float() * (60 + ease * 190);
@@ -1301,7 +1357,7 @@
       const moves = g.legalMoves();
       if (!moves.length) return done(PASS, -1, [[PASS, 0]], 0);
       const ez = o.exact ? 0 : o.ease ?? 0;
-      if (!(ez > 0.4 && rng.float() < ez * 0.75)) for (const m of moves) {
+      if (!(ez > 0.4 && rng.float() < ez * 0.97)) for (const m of moves) {
         g.make(m);
         const win = g.inCheck() && !g.legalMoves().length;
         g.unmake();
@@ -1313,9 +1369,11 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
-      if (!o.exact && (o.ease ?? 0) > 0.3) {
+      if (!o.exact && o.ease && loose(o.ease, rng.float())) {
         const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g.score;
-        return done(m, v, [[m, v]], 1);
+        const r = done(m, v, [[m, v]], 1);
+        r.resign = g.ply > 30 && v < -1500 - 1500 * (1 - o.ease);
+        return r;
       }
       o.best?.(scored[0][0], 0);
       let reached = 0;
@@ -2318,11 +2376,11 @@
       const wr = (c) => c.v ? c.w / c.v : 0;
       let pk = sorted[0];
       const tv = wr(pk);
-      if (ease > 0.5) {
-        const see = 1 - ease * 0.55, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
+      if (ease && loose(ease, rng.float())) {
+        const oops = rng.float() < slip(ease), see = 1 - ease * 0.6, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
         let bv = -99;
         for (const e of l) {
-          const r = (e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 6.5);
+          const r = (oops ? e.s > 5 ? -3 : 0 : e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 8);
           const c = ch.find((c2) => c2.m === e.p);
           if (r > bv) {
             bv = r;
@@ -2356,7 +2414,7 @@
         dp++;
       }
       const order = [pk, ...sorted.filter((c) => c !== pk)].slice(0, 3);
-      return done(pk.m, val, order.map((c) => ({ move: b.ix(c.m), score: (wr(c) - 0.5) * 2, reason: why.get(c.m) ?? "끝내기 가치가 큰 자리입니다." })), dp, tv < 0.1 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.45);
+      return done(pk.m, val, order.map((c) => ({ move: b.ix(c.m), score: (wr(c) - 0.5) * 2, reason: why.get(c.m) ?? "끝내기 가치가 큰 자리입니다." })), dp, ease > 0.5 ? tv < 0.2 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.35 : tv < 0.1 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.45);
     }
   };
 
@@ -3601,7 +3659,7 @@
     const src2 = s.src, stage = src2.t === "stage" ? STAGES[src2.realm][src2.no - 1] : null;
     const title = stage ? `${stage.no}탄 ${stage.title}` : src2.t === "practice" ? src2.title : s.match && s.match.total > 1 ? `${KN[k]} ${s.match.idx + 1}번째 판 (${s.match.win[0]}:${s.match.win[1]})` : `자유 대국 · ${KN[k]}`;
     const ava = (c) => two ? `<span class="seal ${c === 1 ? "dk" : "lt"}">${sideName(k, c)}</span>` : c === me ? `<span class="seal">${sealOf(S2.equip.i)}</span>` : flag(s.rival);
-    const bar = (c, id) => `<div class="pl" id="${id}">${ava(c)}<div class="nm"><b>${esc(names(c))}</b><small><i class="dot ${k === "janggi" ? "j" : ""}${c}"></i>${sideName(k, c)}${!two && c !== me ? ` · ${LV[s.level]}` : ""}<em data-cap="${c}"></em></small></div><span class="say" data-say="${c}"></span><time data-t="${c}"></time></div>`;
+    const bar = (c, id) => `<div class="pl" id="${id}">${ava(c)}<div class="nm"><b>${esc(names(c))}</b><small><i class="dot ${k === "janggi" ? "j" : ""}${c}"></i>${sideName(k, c)}${!two && c !== me && s.src.t === "free" ? ` · ${LV[s.level]}` : ""}<em data-cap="${c}"></em></small></div><span class="say" data-say="${c}"></span><time data-t="${c}"></time></div>`;
     const opp = 3 - me;
     const el = screen("game " + S2.equip.g, `<div class="bgm" style="${stage ? `background-position:${stage.x}% ${stage.y}%` : ""}"></div>
   <header class="top"><button class="ic" data-a="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M20 12H5m6-7-7 7 7 7"/></svg></button><div><h1>${esc(title)}</h1><p>${esc(ruleText(set))}</p></div><button class="ic" data-a="menu" aria-label="대국 정보"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button></header>
@@ -4161,6 +4219,7 @@
   var met = false;
   nav.mode = () => mode();
   nav.title = () => {
+    if (fresher()) return;
     const live = S2.cur && !S2.cur.done;
     screen(
       "art",
@@ -4207,7 +4266,7 @@
       go: () => c && openGame(c),
       open: (i) => kinds(+i),
       new: (i) => {
-        const q = sheet(`<h2>새 여정의 난이도</h2><p>권장은 1탄이 가장 쉽고 한 탄마다 조금씩 어려워집니다. 고정하면 모든 탄을 한 난이도로 둡니다. 난이도는 여기서 한 번만 정합니다.</p>${btn("m:-1", "권장 난이도", "red")}<div class="grid4">${LV.map((l, j) => `<button class="sm" data-a="m:${j}">${l}</button>`).join("")}</div>`, { m: (v) => {
+        const q = sheet(`<h2>새 여정의 난이도</h2><p>권장은 1탄이 가장 쉽고 한 탄마다 조금씩 어려워집니다. 아래에서 하나를 고르면 40탄까지 그 난이도로 진행하며, 그 안에서 조금씩 어려워집니다. 난이도는 여기서 한 번만 정합니다.</p>${btn("m:-1", "권장 난이도", "red")}<div class="grid4">${LV.map((l, j) => `<button class="sm" data-a="m:${j}">${l}</button>`).join("")}</div>`, { m: (v) => {
           q.close();
           S2.slots[+i] = newSlot(+v);
           save();
@@ -4306,7 +4365,7 @@
       $("#an", el).textContent = q.acts[act];
       const done = Object.keys(P).length;
       $("#as", el).textContent = `${KN[k]} ${done}/40탄 · 별 ${Object.values(P).reduce((m, x) => m + x.stars, 0)}개`;
-      $(".tabs", el).innerHTML = q.acts.map((t, j) => `<button data-a="act:${j}" aria-pressed="${j === act}" ${open < j * 10 + 1 ? 'class="far"' : ""}>${j + 1}권<small>${LV[s.mode < 0 ? j : s.mode]}</small></button>`).join("");
+      $(".tabs", el).innerHTML = q.acts.map((t, j) => `<button data-a="act:${j}" aria-pressed="${j === act}" ${open < j * 10 + 1 ? 'class="far"' : ""}>${j + 1}권<small>${j * 10 + 1}~${j * 10 + 10}탄</small></button>`).join("");
       const seg2 = a.slice(1).map((b, j) => {
         const [x1, y1] = pt(a[j]), [x2, y2] = pt(b), mx = (x1 + x2) / 2 + (y2 - y1) * 0.16, my = (y1 + y2) / 2 - (x2 - x1) * 0.16;
         return `<path id="s${b.no}" class="${b.no <= open && !(o.march === b.no - 1) ? "on" : ""}" d="M${x1} ${y1}Q${mx} ${my} ${x2} ${y2}"/>`;
@@ -4371,7 +4430,7 @@
     const set = () => ({ ...defaultSetup(st.game, st.size) });
     const body = () => `<div class="vsb">${flag(st.rival, "lg")}<div><small>${REALMS[r].name} ${n2}탄</small><h2>${st.title}</h2><p>상대 ${st.rival}</p></div></div>
   <p class="intro">${st.intro}</p><blockquote>“${st.line}”</blockquote>
-  <dl><dt>종목</dt><dd>${KN[st.game]} · ${ruleText(set())}</dd><dt>내 차례</dt><dd>${sideName(st.game, human)} (${human === 1 ? "먼저" : "나중에"} 둠)</dd>${d ? `<dt>최고 기록</dt><dd>${stars(d.stars)} ${LV[d.level]}</dd>` : ""}</dl>
+  <dl><dt>종목</dt><dd>${KN[st.game]} · ${ruleText(set())}</dd><dt>내 차례</dt><dd>${sideName(st.game, human)} (${human === 1 ? "먼저" : "나중에"} 둠)</dd>${d ? `<dt>최고 기록</dt><dd>${stars(d.stars)}</dd>` : ""}</dl>
   ${st.game === "janggi" ? `<h3>내 상차림</h3>${seg("fm", FORMATIONS.map((f, j) => [String(j), `${f}<small>${FORMATION_KO[j]}</small>`]), String(form))}` : ""}
   <p class="goal">★ 승리&emsp;★ 무르기 없이&emsp;★ 힌트 없이</p><div class="row">${mine ? `<button class="sm" data-a="cont">두던 판 잇기</button>` : ""}<button class="sm" data-a="help">규칙 보기</button></div>${btn("start", "출전", "red")}`;
     const q = sheet(body(), {
@@ -4393,7 +4452,7 @@
     };
   }
   function begin(i, r, n2, k, form, told = true) {
-    const mode2 = S2.slots[i].mode, lv = mode2 < 0 ? STAGES[r][n2 - 1].level : mode2, skill = mode2 < 0 ? stageSkill(n2) : LEVEL_SKILL[mode2];
+    const mode2 = S2.slots[i].mode, lv = mode2 < 0 ? STAGES[r][n2 - 1].level : mode2, skill = mode2 < 0 ? stageSkill(n2) : fixedSkill(mode2, n2);
     const sl = S2.slots[i].tracks[k], st = stageOf(r, n2, k), human = (sl.tries[`${r}-${n2}`] ?? 0) % 2 ? 2 : 1, seed = Math.random() * 1e9 | 0, set = defaultSetup(st.game, st.size);
     const of = new Rng(seed).int(4);
     set.cho = human === 1 ? form : of;
@@ -4787,7 +4846,7 @@
   <h3>착수 확인</h3>${seg("confirm", [["auto", "자동"], ["on", "항상"], ["off", "안 함"]], c.confirm)}<p class="note">자동이면 휴대폰의 13·19줄 바둑과 오목에서 두 번 눌러 둡니다.</p>
   <h3>판 좌표</h3>${seg("coord", [["1", "표시"], ["0", "숨김"]], c.coord ? "1" : "0")}<h3>장기 글자</h3>${seg("hangul", [["0", "한자"], ["1", "한글"]], c.hangul ? "1" : "0")}
   <h3>저장 관리</h3><p class="note">저장은 한 수마다 자동으로 됩니다.${saver.cloud ? " " + saver.cloud : ""}</p><div class="row"><button class="sm" data-a="exp">저장 파일 내보내기</button><button class="sm" data-a="imp">저장 파일 복원</button></div><input type="file" id="fl" accept=".json,application/json" hidden><div class="row"><button class="sm" data-a="reset">처음 상태로</button></div>
-  <p class="note">풍운록 10.3 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
+  <p class="note">풍운록 10.4 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
       back: back2,
       fx: (v) => up2("fx", v),
       confirm: (v) => up2("confirm", v),
@@ -5565,8 +5624,7 @@
     void (async () => {
       for (const r of ["wei", "shu", "wu", "lb", "lo", "lj"]) await pack(r);
     })();
-    if ("serviceWorker" in navigator && !window.claude) navigator.serviceWorker.register("sw.js").catch(() => {
-    });
+    if (!window.claude) watch();
   }
   window.addEventListener("error", (e) => {
     if (e.message?.includes("ResizeObserver")) return;

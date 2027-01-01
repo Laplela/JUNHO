@@ -3,6 +3,8 @@
   // src/engine/types.ts
   var PASS = -1;
   var LEVEL_MS = [500, 1e3, 1800, 2400];
+  var loose = (ease, r) => ease > 0.5 || r < ease * 1.9;
+  var slip = (ease) => 0.52 * ease ** 1.6;
   var Rng = class {
     s;
     constructor(seed) {
@@ -566,6 +568,19 @@
         }
         return { v, open4 };
       };
+      const oops = rng.float() < slip(ease);
+      if (oops) {
+        const l = [];
+        for (let p = 0; p < NN; p++) if (!g.b[p] && g.legal(p) && g.cls[c][p] < C_FOUR && g.cls[o][p] < C_FOUR) {
+          let t = 0;
+          for (const d of [-16, -15, -14, -1, 1, 14, 15, 16]) {
+            const q = p + d;
+            if (q >= 0 && q < NN && g.b[q] && Math.abs(q % N - p % N) < 2) t++;
+          }
+          if (t) l.push(p);
+        }
+        if (l.length) return l[rng.int(l.length)];
+      }
       let guard = false;
       for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, o).open4) guard = true;
       let mine = -1;
@@ -606,9 +621,14 @@
         for (let p = 0; p < NN; p++) if (g.legal(p)) return one(p, -1);
         return done(-1, -1, [], 0);
       }
+      const ez = o.exact ? 0 : o.ease ?? 0;
+      if (ez > 0.3 && g.cnt[c][C_FIVE] + g.cnt[3 - c][C_FIVE] > 0 && rng.float() < slip(ez) * 0.6) {
+        const p = this.easy(1, rng);
+        if (p >= 0) return one(p, 0);
+      }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
       const ease = o.exact ? 0 : o.ease ?? 0;
-      if (ease > 0.3) {
+      if (ease && loose(ease, rng.float())) {
         const p = this.easy(ease, rng);
         if (p >= 0) return one(p, Math.tanh((g.tot[c] - g.tot[3 - c]) / 900));
       }
@@ -1241,22 +1261,22 @@
     }
     /** 쉬운 상대: 한 수 앞만 본다. 큰 기물을 잡히는 자리로 옮기지는 않지만, 공격받는 기물이나 공짜 기물을 놓칠 때가 있다 */
     easy(ease, rng, moves) {
-      const g = this.g, me = g.turn, op = 3 - me, see = 1 - ease * 0.62, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
+      const g = this.g, me = g.turn, op = 3 - me, oops = rng.float() < slip(ease), see = oops ? 0 : 1 - ease * 0.72, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
       const noticed = /* @__PURE__ */ new Map();
       for (let s = 0; s < S; s++) {
         const p = g.b[s];
-        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA ? Math.max(see, 0.8) : see));
+        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA && !oops ? Math.max(see, 0.7) : see));
       }
       let best = moves[0], bv = -INF2;
       const base = g.score;
       for (const m of moves) {
         const f = from(m), t = to(m), v = MV[g.b[f] & 7], king = (g.b[f] & 7) === KING, cap = g.b[t] ? MV[g.b[t] & 7] : 0;
         let r = 0;
-        if (cap && (t === lastTo || rng.float() < see)) r += cap;
+        if (cap && (t === lastTo && !oops || rng.float() < see)) r += cap;
         if (!king && noticed.get(f)) r += v * 0.7;
         g.make(m);
         const pos = (g.score - base) * sgn - cap;
-        if (!king && g.attacked(t, op) && rng.float() < 1 - ease * (v >= 1300 ? 0.08 : v >= 500 ? 0.3 : 0.42)) r -= v * (g.attacked(t, me) ? 0.55 : 1);
+        if (!king && g.attacked(t, op) && rng.float() < (oops ? 0.25 : 1 - ease * (v >= 1300 ? 0.15 : 0.42))) r -= v * (g.attacked(t, me) ? 0.55 : 1);
         if (g.inCheck()) r += 20 * (1 - ease);
         g.unmake();
         r += pos * (1.2 - ease * 0.6) + rng.float() * (60 + ease * 190);
@@ -1275,7 +1295,7 @@
       const moves = g.legalMoves();
       if (!moves.length) return done(PASS, -1, [[PASS, 0]], 0);
       const ez = o.exact ? 0 : o.ease ?? 0;
-      if (!(ez > 0.4 && rng.float() < ez * 0.75)) for (const m of moves) {
+      if (!(ez > 0.4 && rng.float() < ez * 0.97)) for (const m of moves) {
         g.make(m);
         const win = g.inCheck() && !g.legalMoves().length;
         g.unmake();
@@ -1287,9 +1307,11 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
-      if (!o.exact && (o.ease ?? 0) > 0.3) {
+      if (!o.exact && o.ease && loose(o.ease, rng.float())) {
         const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g.score;
-        return done(m, v, [[m, v]], 1);
+        const r = done(m, v, [[m, v]], 1);
+        r.resign = g.ply > 30 && v < -1500 - 1500 * (1 - o.ease);
+        return r;
       }
       o.best?.(scored[0][0], 0);
       let reached = 0;
@@ -2292,11 +2314,11 @@
       const wr = (c) => c.v ? c.w / c.v : 0;
       let pk = sorted[0];
       const tv = wr(pk);
-      if (ease > 0.5) {
-        const see = 1 - ease * 0.55, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
+      if (ease && loose(ease, rng.float())) {
+        const oops = rng.float() < slip(ease), see = 1 - ease * 0.6, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
         let bv = -99;
         for (const e of l) {
-          const r = (e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 6.5);
+          const r = (oops ? e.s > 5 ? -3 : 0 : e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 8);
           const c = ch.find((c2) => c2.m === e.p);
           if (r > bv) {
             bv = r;
@@ -2330,7 +2352,7 @@
         dp++;
       }
       const order = [pk, ...sorted.filter((c) => c !== pk)].slice(0, 3);
-      return done(pk.m, val, order.map((c) => ({ move: b.ix(c.m), score: (wr(c) - 0.5) * 2, reason: why.get(c.m) ?? "끝내기 가치가 큰 자리입니다." })), dp, tv < 0.1 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.45);
+      return done(pk.m, val, order.map((c) => ({ move: b.ix(c.m), score: (wr(c) - 0.5) * 2, reason: why.get(c.m) ?? "끝내기 가치가 큰 자리입니다." })), dp, ease > 0.5 ? tv < 0.2 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.35 : tv < 0.1 && sc < -b.n * 0.9 && b.moves > b.n * b.n * 0.45);
     }
   };
 
