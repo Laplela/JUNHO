@@ -16,7 +16,8 @@
     han: 0,
     janggiScore: false
   });
-  var LEVEL_MS = [800, 1500, 4e3, 12e3];
+  var LEVEL_MS = [500, 1e3, 1800, 2400];
+  var HARD_MS = 2850;
   var Rng = class {
     s;
     constructor(seed) {
@@ -117,6 +118,42 @@
     t[key] = v + 1;
     return v;
   }
+  var DIRECT = /* @__PURE__ */ new Map();
+  function direct(rule, c) {
+    const k = rule + c;
+    let t = DIRECT.get(k);
+    if (!t) DIRECT.set(k, t = new Uint8Array(1 << 20));
+    return t;
+  }
+  function fill(t, rule, c, key) {
+    let m = 0;
+    for (let k = 0; k < 10; k++) {
+      const s = key >> 2 * k & 3;
+      m |= (s === 0 ? 0 : s === c ? 1 : 2) << 2 * k;
+    }
+    const v = lookup(rule, m);
+    t[key] = v + 1;
+    return v;
+  }
+  var NEAR = [];
+  var NEAR2 = [];
+  var KEY0 = new Int32Array(NN * 4);
+  for (let p = 0; p < NN; p++) {
+    const x = p % N, y = p / N | 0, l = [], q2 = [];
+    for (let d = 0; d < 4; d++) for (let i = -5; i <= 5; i++) {
+      if (!i) continue;
+      const X = x + DX[d] * i, Y = y + DY[d] * i, k = i < 0 ? i + 5 : i + 4, inb = X >= 0 && Y >= 0 && X < N && Y < N;
+      if (!inb) {
+        KEY0[p * 4 + d] |= 3 << 2 * k;
+        continue;
+      }
+      const j = -i, kk = j < 0 ? j + 5 : j + 4;
+      l.push((Y * N + X) * 4 + d, 2 * kk);
+    }
+    for (let yy = Math.max(0, y - 2); yy <= Math.min(N - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(N - 1, x + 2); xx++) q2.push(yy * N + xx);
+    NEAR.push(Int32Array.from(l));
+    NEAR2.push(Int16Array.from(q2));
+  }
   var ZA = new Int32Array(NN * 3);
   var ZB = new Int32Array(NN * 3);
   {
@@ -137,6 +174,8 @@
       this.rule = rule;
       const w2 = rule === "exact" ? "exact" : "free";
       this.ruleOf = [w2, rule === "free" ? "free" : "exact", w2];
+      this.t1 = direct(this.ruleOf[1], 1);
+      this.t2 = direct(this.ruleOf[2], 2);
       for (let p = 0; p < NN; p++) for (let c = 1; c <= 2; c++) {
         for (let d = 0; d < 4; d++) this.sh[c][p * 4 + d] = this.shape(p, d, c);
         this.sum(p, c, true);
@@ -151,25 +190,17 @@
     cls = [new Uint8Array(0), new Uint8Array(NN), new Uint8Array(NN)];
     cnt = [new Int32Array(0), new Int32Array(8), new Int32Array(8)];
     near = new Uint8Array(NN);
+    key = KEY0.slice();
+    tot = [0, 0, 0];
+    t1;
+    t2;
     ha = 0;
     hb = 0;
     ruleOf;
     hist = [];
     shape(p, d, c) {
-      const x = p % N, y = p / N | 0;
-      let key = 0, k = 0;
-      for (let i = -5; i <= 5; i++) {
-        if (!i) continue;
-        const X = x + DX[d] * i, Y = y + DY[d] * i;
-        let v = 2;
-        if (X >= 0 && Y >= 0 && X < N && Y < N) {
-          const s = this.b[Y * N + X];
-          v = s === 0 ? 0 : s === c ? 1 : 2;
-        }
-        key |= v << 2 * k;
-        k++;
-      }
-      return lookup(this.ruleOf[c], key);
+      const k = this.key[p * 4 + d], t = c === 1 ? this.t1 : this.t2, v = t[k];
+      return v ? v - 1 : fill(t, this.ruleOf[c], c, k);
     }
     sum(p, c, init = false) {
       if (!init) this.cnt[c][this.cls[c][p]]--;
@@ -187,28 +218,33 @@
       if (k === C_WIN) v += 800;
       else if (k === C_43) v += 500;
       else if (k === C_33) v += 250;
+      this.tot[c] += v - this.val[c][p];
       this.val[c][p] = v;
       this.cls[c][p] = k;
       this.cnt[c][k]++;
     }
-    touch(p, dn) {
-      const x = p % N, y = p / N | 0;
+    /** p 의 돌이 바뀐 만큼만 고친다. delta 는 놓으면 +색, 들어내면 -색 */
+    touch(p, delta) {
       this.sum(p, 1);
       this.sum(p, 2);
-      for (let d = 0; d < 4; d++) for (let i = -5; i <= 5; i++) {
-        if (!i) continue;
-        const X = x + DX[d] * i, Y = y + DY[d] * i;
-        if (X < 0 || Y < 0 || X >= N || Y >= N) continue;
-        const q = Y * N + X;
-        for (let c = 1; c <= 2; c++) {
-          const s = this.shape(q, d, c);
-          if (this.sh[c][q * 4 + d] !== s) {
-            this.sh[c][q * 4 + d] = s;
-            if (!this.b[q]) this.sum(q, c);
-          }
+      const l = NEAR[p], key = this.key, s1 = this.sh[1], s2 = this.sh[2], t1 = this.t1, t2 = this.t2;
+      for (let i = 0; i < l.length; i += 2) {
+        const e = l[i], k = key[e] += delta * (1 << l[i + 1]), q = e >> 2, empty = !this.b[q];
+        let v = t1[k];
+        v = v ? v - 1 : fill(t1, this.ruleOf[1], 1, k);
+        if (s1[e] !== v) {
+          s1[e] = v;
+          if (empty) this.sum(q, 1);
+        }
+        v = t2[k];
+        v = v ? v - 1 : fill(t2, this.ruleOf[2], 2, k);
+        if (s2[e] !== v) {
+          s2[e] = v;
+          if (empty) this.sum(q, 2);
         }
       }
-      for (let yy = Math.max(0, y - 2); yy <= Math.min(N - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(N - 1, x + 2); xx++) this.near[yy * N + xx] += dn;
+      const n2 = NEAR2[p], dn = delta > 0 ? 1 : 255;
+      for (let i = 0; i < n2.length; i++) this.near[n2[i]] += dn;
     }
     /** 이 수로 완성되는가 (두기 전에 확인) */
     wins(p, c = this.turn) {
@@ -221,7 +257,7 @@
       this.hb ^= ZB[p * 3 + c];
       this.hist.push(p);
       this.n++;
-      this.touch(p, 1);
+      this.touch(p, c);
       this.turn = 3 - c;
     }
     take() {
@@ -232,7 +268,7 @@
       this.ha ^= ZA[p * 3 + c];
       this.hb ^= ZB[p * 3 + c];
       this.n--;
-      this.touch(p, 255);
+      this.touch(p, -c);
     }
     /** 렌주 금수 판정. 정확한 오목이 먼저다. */
     forbidden(p, depth = 0) {
@@ -320,6 +356,7 @@
     ttF = new Int8Array(1 << 18);
     buf = Array.from({ length: 64 }, () => []);
     width = 10;
+    sc = new Float64Array(NN);
     constructor(g) {
       this.g = g;
     }
@@ -348,7 +385,19 @@
         out.push(p);
       }
       const va = g.val[c], vd = g.val[o];
-      out.sort((a, b) => va[b] * 1.15 + vd[b] - (va[a] * 1.15 + vd[a]) || a - b);
+      const sc = this.sc;
+      for (const p of out) sc[p] = va[p] * 1.15 + vd[p];
+      const lim = Math.min(out.length, threat ? width + 8 : width) + (c === 1 && g.rule === "renju" ? 12 : 0);
+      for (let i = 0; i < lim && i < out.length; i++) {
+        let m = i;
+        for (let j = i + 1; j < out.length; j++) if (sc[out[j]] > sc[out[m]]) m = j;
+        if (m !== i) {
+          const t = out[i];
+          out[i] = out[m];
+          out[m] = t;
+        }
+      }
+      if (out.length > lim) out.length = lim;
       if (c === 1 && g.rule === "renju") {
         let k = 0;
         for (const p of out) if (!g.forbidden(p)) out[k++] = p;
@@ -362,12 +411,7 @@
       const g = this.g, c = g.turn, o = 3 - c;
       const A = g.cnt[c], D = g.cnt[o];
       if (A[C_WIN]) return 6e3;
-      let a = 0, d = 0;
-      const va = g.val[c], vd = g.val[o];
-      for (let p = 0; p < NN; p++) if (g.near[p] && !g.b[p]) {
-        a += va[p];
-        d += vd[p];
-      }
+      const a = g.tot[c], d = g.tot[o];
       if (D[C_WIN]) return a * 0.6 - d * 0.6 - (A[C_FOUR] || A[C_43] ? 250 : 650);
       return a * 1.25 - d + (A[C_43] ? 1500 : 0) + (A[C_33] && !D[C_FOUR] ? 500 : 0) - (D[C_43] ? 300 : 0);
     }
@@ -526,7 +570,7 @@
     }
     think(o) {
       const t0 = now(), g = this.g, c = g.turn, rng = new Rng(o.seed + g.n * 7919), L = o.level;
-      this.end = t0 + o.ms;
+      this.end = t0 + o.ms * (L >= 2 ? 0.92 : 1);
       this.nodes = 0;
       this.width = KEEP[L];
       const done = (move, value, cands, depth) => ({ move, value: Math.max(-1, Math.min(1, value)), cands, depth, nodes: this.nodes, ms: now() - t0 });
@@ -545,6 +589,7 @@
       }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
       let scored = base.map((p) => [p, g.val[c][p] * 1.15 + g.val[3 - c][p] - 1e4]);
+      o.best?.(base[0], 0);
       let reached = 0;
       const guard = (f, share) => {
         const e = this.end;
@@ -590,10 +635,11 @@
         cur2.sort((a, b) => b[1] - a[1]);
         scored = cur2;
         reached = d;
+        o.best?.(cur2[0][0], Math.tanh(cur2[0][1] / 900));
         if (Math.abs(scored[0][1]) > WIN - 100) break;
       }
       if (L >= 2 && reached && scored[0][1] < WIN - 100) {
-        this.end = Math.max(this.end, now() + o.ms * 0.12);
+        this.end = Math.max(this.end, now() + o.ms * 0.08);
         for (let i = 0; i < Math.min(6, scored.length); i++) {
           let bad = false;
           g.put(scored[i][0]);
@@ -1081,6 +1127,11 @@
           if (Math.abs(v) < MATE - 200 && (f === 0 || f === 1 && v >= beta || f === 2 && v <= alpha)) return v;
         }
       }
+      const pv = beta - alpha > 1, st = chk || pv || depth > 3 ? 0 : this.evaluate();
+      if (!chk && !pv && depth <= 3 && Math.abs(beta) < MATE - 200) {
+        if (st - 140 * depth >= beta) return st;
+        if (depth === 1 && st + 320 < alpha) return this.quiesce(alpha, beta, ply, 0);
+      }
       if (!chk && nul && depth >= 3 && beta < MATE - 200) {
         g.make(PASS);
         let v;
@@ -1110,7 +1161,7 @@
           try {
             if (n2 === 1) v = -this.search(depth - 1, -beta, -alpha, ply + 1, true);
             else {
-              const red = depth >= 3 && n2 > 5 && !cap && !chk ? n2 > 14 ? 2 : 1 : 0;
+              const red = depth >= 3 && n2 > 5 && !cap && !chk ? n2 > 24 && depth >= 5 ? 3 : n2 > 12 ? 2 : 1 : 0;
               v = -this.search(depth - 1 - red, -alpha - 1, -alpha, ply + 1, true);
               if (v > alpha && red) v = -this.search(depth - 1, -alpha - 1, -alpha, ply + 1, true);
               if (v > alpha && v < beta) v = -this.search(depth - 1, -beta, -alpha, ply + 1, true);
@@ -1185,6 +1236,7 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
+      o.best?.(scored[0][0], 0);
       let reached = 0;
       const slack = o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
       for (let d = 1; d <= (o.exact ? Math.max(4, DEPTH2[L]) : DEPTH2[L]); d++) {
@@ -1214,6 +1266,7 @@
         cur2.sort((a, b) => b[1] - a[1]);
         scored = cur2;
         reached = d;
+        o.best?.(cur2[0][0], nv(cur2[0][1]));
         if (Math.abs(scored[0][1]) > MATE - 200) break;
       }
       const top = scored[0][1];
@@ -1812,7 +1865,7 @@
   var r8 = (r) => r.int(8) !== 0;
   var KEEP3 = [6, 10, 16, 24];
   var DEPTH3 = [2, 3, 4, 12];
-  var SIMS = [700, 3e3, 14e3, 6e4];
+  var SIMS = [400, 1800, 8e3, 2e5];
   var BadukAI = class {
     constructor(g) {
       this.g = g;
@@ -2148,12 +2201,18 @@
       if (!ch.length) return done(0, 0, [{ move: PASS, score: 0, reason: "유효한 끝내기가 남지 않았습니다." }], 1);
       this.root.ch = ch;
       this.sim.rng = new Rng(o.seed * 31 + b.moves * 1009 + 7);
-      const t = new Board(b.n), cap = SIMS[L];
+      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(120, SIMS[L] * Math.min(1, o.ms / LEVEL_MS[L]));
       let sum = 0;
+      const lead = () => ch.reduce((a, c) => c.v > a.v ? c : a);
+      o.best?.(b.ix(ch[0].m), 0);
       while (this.nodes < cap && (this.nodes & 7 || now() < this.end)) {
         t.copy(b);
         sum += this.iterate(t);
         this.nodes++;
+        if (o.best && this.nodes % 200 === 0) {
+          const c = lead();
+          o.best(b.ix(c.m), (c.w / (c.v || 1) - 0.5) * 2);
+        }
       }
       const sorted = ch.slice().sort((a, c) => c.v - a.v || c.w / (c.v || 1) - a.w / (a.v || 1));
       const wr = (c) => c.v ? c.w / c.v : 0;
@@ -3000,6 +3059,10 @@
     w.onmessage = (e) => {
       const p = wait.get(e.data.id);
       if (!p) return;
+      if (e.data.best) {
+        p.best = e.data.best;
+        return;
+      }
       wait.delete(e.data.id);
       e.data.ok ? p.ok(e.data.data) : p.no(new Error(e.data.error));
     };
@@ -3022,11 +3085,13 @@
     return new Promise((ok, no) => {
       const id = ++n;
       const t = setTimeout(() => {
-        if (wait.delete(id)) {
-          w?.terminate();
-          w = null;
-          no(new Error("시간 초과"));
-        }
+        const p = wait.get(id);
+        if (!p) return;
+        wait.delete(id);
+        w?.terminate();
+        w = null;
+        if (p.best) ok({ move: p.best.move, value: p.best.value, cands: [{ move: p.best.move, score: p.best.value, reason: "지금까지 살핀 수 가운데 가장 좋습니다." }], depth: 0, nodes: 0, ms: lim });
+        else no(new Error("시간 초과"));
       }, lim);
       wait.set(id, { ok: (x) => {
         clearTimeout(t);
@@ -3046,10 +3111,10 @@
   }
   async function ai(setup, moves, opt) {
     try {
-      return await ask({ type: "think", setup, moves, opt }, opt.ms * 2 + 15e3);
+      return await ask({ type: "think", setup, moves, opt }, HARD_MS);
     } catch (e) {
       console.warn(e);
-      return think(setup, moves, { ...opt, ms: Math.min(500, opt.ms) });
+      return think(setup, moves, { ...opt, ms: Math.min(150, opt.ms) });
     }
   }
   async function dead(setup, moves) {
@@ -3130,6 +3195,7 @@
       g.disconnect();
     }
   }
+  var playing = () => !!bgm;
   var packs = /* @__PURE__ */ new Map();
   var index = null;
   function pack(r) {
@@ -3925,6 +3991,7 @@
   var seg = (a, l, v) => `<div class="seg">${l.map(([k, t]) => `<button data-a="${a}:${k}" aria-pressed="${k === v}">${t}</button>`).join("")}</div>`;
   var petals = () => S2.cfg.fx === "high" ? `<div class="petals" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="left:${i * 37 % 100}%;animation-duration:${11 + i * 5 % 9}s;animation-delay:-${i * 2.3}s;scale:${0.6 + i % 4 * 0.18}"></i>`).join("")}</div>` : "";
   var curName = (s) => s.src.t === "stage" ? `${KN[s.setup.kind]} · ${REALMS[s.src.realm].name} ${s.src.no}탄 ${STAGES[s.src.realm][s.src.no - 1].title}` : s.src.t === "practice" ? s.src.title : `자유 대국 · ${KN[s.setup.kind]}`;
+  var met = false;
   nav.title = () => {
     const live = S2.cur && !S2.cur.done;
     screen(
@@ -3932,10 +3999,23 @@
       `<div class="blur t"></div><div class="pic" style="--i:url(img/title.webp)"><h1 class="vh">풍운록</h1>${petals()}<div class="mist"></div>
   <button class="hot" style="left:15.2%;top:55.4%;right:15.2%;bottom:34.4%" data-a="start" aria-label="게임시작"></button><button class="hot" style="left:16.4%;top:66.6%;right:16.4%;bottom:25%" data-a="load" aria-label="불러오기"></button><button class="hot" style="left:16.4%;top:75.9%;right:16.4%;bottom:15.2%" data-a="set" aria-label="설정"></button>
   <nav class="sub"><button data-a="rec">기보</button><button data-a="me">내 정보</button><button data-a="shop">꾸미기</button></nav>${live ? `<button class="ribbon" data-a="go">이어하기 · ${esc(curName(S2.cur))}</button>` : ""}</div>`,
-      { start: mode, load: () => slots(true), set: () => nav.settings(nav.title), rec: records, me: profile, shop, go: () => openGame(S2.cur) }
+      { start: mode, load: () => slots(true), set: () => nav.settings(nav.title), rec: records, me: profile, shop, go: () => openGame(S2.cur), touch: (_, b) => {
+        met = true;
+        b.remove();
+      } }
     );
+    hush();
+    music(true);
+    if (!met) {
+      const b = document.createElement("button");
+      b.className = "gate";
+      b.dataset.a = "touch";
+      b.innerHTML = "<span>화면을 누르세요</span>";
+      $(".art").append(b);
+    }
   };
   function mode() {
+    music(false);
     screen("art", `<div class="blur m"></div><div class="pic" style="--i:url(img/mode.webp)"><h1 class="vh">모드 선택</h1>${petals()}<button class="hot" style="left:1%;top:1%;right:84%;bottom:93%" data-a="back" aria-label="뒤로"></button>
   <button class="hot card" style="left:5.3%;top:24.5%;right:5.3%;bottom:50.4%" data-a="story" aria-label="시나리오 모드"></button><button class="hot card" style="left:5.3%;top:51.4%;right:5.3%;bottom:21.4%" data-a="free" aria-label="자유대전 모드"></button></div>`, { back: nav.title, story: () => slots(false), free }, { back: nav.title });
   }
@@ -3945,6 +4025,7 @@
     else nav.title();
   };
   function slots(load2) {
+    music(false);
     const c = S2.cur && !S2.cur.done ? S2.cur : null;
     const el = screen("page", `${head(load2 ? "불러오기" : "여정 선택", "세 개의 여정을 따로 저장합니다")}<main>
   <button class="cont" data-a="go" ${c ? "" : "disabled"}><b>이어하기</b><small>${c ? `${esc(curName(c))} · ${c.moves.length}수까지 둠` : "진행 중인 대국이 없습니다"}</small></button>
@@ -4345,6 +4426,7 @@
     } }, { back: nav.title });
   }
   nav.review = (r, o = {}) => {
+    music(false);
     const live = o.live, out = o.back ?? (live ? () => openGame(live) : records), N2 = r.moves.length, k = r.setup.kind;
     let i = N2, auto = 0, alive = true, vals = r.vals ?? [], turn = -1;
     const el = screen("game review", `${head("복기", esc(r.title))}<div class="play"><div class="mid"><div class="host"></div><div class="info"><p id="mv"></p><svg id="gr" viewBox="0 0 300 60" preserveAspectRatio="none" aria-label="형세 그래프"></svg><input type="range" id="sl" min="0" max="${N2}" value="${N2}" aria-label="수순"><p id="st"></p></div></div><aside class="log"><h2>기보</h2><ol></ol></aside></div>
@@ -4542,12 +4624,12 @@
   };
   nav.settings = (back2) => {
     const c = S2.cfg;
-    const el = screen("page", `${head("설정")}<main class="opts"><h3>나레이션</h3><input type="range" id="v0" min="0" max="100" value="${c.voice}" aria-label="나레이션 크기"><h3>배경 음악</h3><input type="range" id="v1" min="0" max="100" value="${c.bgm}" aria-label="배경 음악 크기"><p class="note">배경 음악은 시나리오를 들려줄 때만 흐르고 대국 중에는 꺼집니다.</p><h3>효과음</h3><input type="range" id="v2" min="0" max="100" value="${c.sfx}" aria-label="효과음 크기">
+    const el = screen("page", `${head("설정")}<main class="opts"><h3>나레이션</h3><input type="range" id="v0" min="0" max="100" value="${c.voice}" aria-label="나레이션 크기"><h3>배경 음악</h3><input type="range" id="v1" min="0" max="100" value="${c.bgm}" aria-label="배경 음악 크기"><p class="note">배경 음악은 첫 화면과 시나리오를 들려줄 때 흐르고, 대국 중에는 꺼집니다.</p><h3>효과음</h3><input type="range" id="v2" min="0" max="100" value="${c.sfx}" aria-label="효과음 크기">
   <h3>그래픽</h3>${seg("fx", [["high", "풍성하게"], ["low", "가볍게"]], c.fx)}<p class="note">가볍게로 두면 안개와 꽃잎, 기물 움직임을 끄고 해상도를 낮춥니다.</p>
   <h3>착수 확인</h3>${seg("confirm", [["auto", "자동"], ["on", "항상"], ["off", "안 함"]], c.confirm)}<p class="note">자동이면 휴대폰의 13·19줄 바둑과 오목에서 두 번 눌러 둡니다.</p>
   <h3>판 좌표</h3>${seg("coord", [["1", "표시"], ["0", "숨김"]], c.coord ? "1" : "0")}<h3>장기 글자</h3>${seg("hangul", [["0", "한자"], ["1", "한글"]], c.hangul ? "1" : "0")}
   <h3>저장 관리</h3><p class="note">저장은 한 수마다 자동으로 됩니다.${saver.cloud ? " " + saver.cloud : ""}</p><div class="row"><button class="sm" data-a="exp">저장 파일 내보내기</button><button class="sm" data-a="imp">저장 파일 복원</button></div><input type="file" id="fl" accept=".json,application/json" hidden><div class="row"><button class="sm" data-a="reset">처음 상태로</button></div>
-  <p class="note">풍운록 10.1 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
+  <p class="note">풍운록 10.2 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
       back: back2,
       fx: (v) => up2("fx", v),
       confirm: (v) => up2("confirm", v),
@@ -4581,8 +4663,11 @@
       }
     }, { back: back2, leave: () => {
       hush();
-      music(false);
+      clearTimeout(pt);
+      if (!was) music(false);
     } });
+    const was = playing();
+    let pt = 0;
     const up2 = (k, v) => {
       S2.cfg[k] = v;
       save();
@@ -4611,10 +4696,10 @@
       save();
       narrate("shu-18-b", STAGES.shu[17].line);
     };
-    let pt = 0;
     $("#v1", el).onchange = () => {
       save();
       void unlock();
+      if (was) return;
       music(true);
       clearTimeout(pt);
       pt = window.setTimeout(() => music(false), 3500);

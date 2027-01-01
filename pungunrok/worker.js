@@ -2,6 +2,7 @@
 (() => {
   // src/engine/types.ts
   var PASS = -1;
+  var LEVEL_MS = [500, 1e3, 1800, 2400];
   var Rng = class {
     s;
     constructor(seed) {
@@ -102,6 +103,42 @@
     t[key] = v + 1;
     return v;
   }
+  var DIRECT = /* @__PURE__ */ new Map();
+  function direct(rule, c) {
+    const k = rule + c;
+    let t = DIRECT.get(k);
+    if (!t) DIRECT.set(k, t = new Uint8Array(1 << 20));
+    return t;
+  }
+  function fill(t, rule, c, key) {
+    let m = 0;
+    for (let k = 0; k < 10; k++) {
+      const s = key >> 2 * k & 3;
+      m |= (s === 0 ? 0 : s === c ? 1 : 2) << 2 * k;
+    }
+    const v = lookup(rule, m);
+    t[key] = v + 1;
+    return v;
+  }
+  var NEAR = [];
+  var NEAR2 = [];
+  var KEY0 = new Int32Array(NN * 4);
+  for (let p = 0; p < NN; p++) {
+    const x = p % N, y = p / N | 0, l = [], q2 = [];
+    for (let d = 0; d < 4; d++) for (let i = -5; i <= 5; i++) {
+      if (!i) continue;
+      const X = x + DX[d] * i, Y = y + DY[d] * i, k = i < 0 ? i + 5 : i + 4, inb = X >= 0 && Y >= 0 && X < N && Y < N;
+      if (!inb) {
+        KEY0[p * 4 + d] |= 3 << 2 * k;
+        continue;
+      }
+      const j = -i, kk = j < 0 ? j + 5 : j + 4;
+      l.push((Y * N + X) * 4 + d, 2 * kk);
+    }
+    for (let yy = Math.max(0, y - 2); yy <= Math.min(N - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(N - 1, x + 2); xx++) q2.push(yy * N + xx);
+    NEAR.push(Int32Array.from(l));
+    NEAR2.push(Int16Array.from(q2));
+  }
   var ZA = new Int32Array(NN * 3);
   var ZB = new Int32Array(NN * 3);
   {
@@ -122,6 +159,8 @@
       this.rule = rule;
       const w = rule === "exact" ? "exact" : "free";
       this.ruleOf = [w, rule === "free" ? "free" : "exact", w];
+      this.t1 = direct(this.ruleOf[1], 1);
+      this.t2 = direct(this.ruleOf[2], 2);
       for (let p = 0; p < NN; p++) for (let c = 1; c <= 2; c++) {
         for (let d = 0; d < 4; d++) this.sh[c][p * 4 + d] = this.shape(p, d, c);
         this.sum(p, c, true);
@@ -136,25 +175,17 @@
     cls = [new Uint8Array(0), new Uint8Array(NN), new Uint8Array(NN)];
     cnt = [new Int32Array(0), new Int32Array(8), new Int32Array(8)];
     near = new Uint8Array(NN);
+    key = KEY0.slice();
+    tot = [0, 0, 0];
+    t1;
+    t2;
     ha = 0;
     hb = 0;
     ruleOf;
     hist = [];
     shape(p, d, c) {
-      const x = p % N, y = p / N | 0;
-      let key = 0, k = 0;
-      for (let i = -5; i <= 5; i++) {
-        if (!i) continue;
-        const X = x + DX[d] * i, Y = y + DY[d] * i;
-        let v = 2;
-        if (X >= 0 && Y >= 0 && X < N && Y < N) {
-          const s = this.b[Y * N + X];
-          v = s === 0 ? 0 : s === c ? 1 : 2;
-        }
-        key |= v << 2 * k;
-        k++;
-      }
-      return lookup(this.ruleOf[c], key);
+      const k = this.key[p * 4 + d], t = c === 1 ? this.t1 : this.t2, v = t[k];
+      return v ? v - 1 : fill(t, this.ruleOf[c], c, k);
     }
     sum(p, c, init = false) {
       if (!init) this.cnt[c][this.cls[c][p]]--;
@@ -172,28 +203,33 @@
       if (k === C_WIN) v += 800;
       else if (k === C_43) v += 500;
       else if (k === C_33) v += 250;
+      this.tot[c] += v - this.val[c][p];
       this.val[c][p] = v;
       this.cls[c][p] = k;
       this.cnt[c][k]++;
     }
-    touch(p, dn) {
-      const x = p % N, y = p / N | 0;
+    /** p 의 돌이 바뀐 만큼만 고친다. delta 는 놓으면 +색, 들어내면 -색 */
+    touch(p, delta) {
       this.sum(p, 1);
       this.sum(p, 2);
-      for (let d = 0; d < 4; d++) for (let i = -5; i <= 5; i++) {
-        if (!i) continue;
-        const X = x + DX[d] * i, Y = y + DY[d] * i;
-        if (X < 0 || Y < 0 || X >= N || Y >= N) continue;
-        const q = Y * N + X;
-        for (let c = 1; c <= 2; c++) {
-          const s = this.shape(q, d, c);
-          if (this.sh[c][q * 4 + d] !== s) {
-            this.sh[c][q * 4 + d] = s;
-            if (!this.b[q]) this.sum(q, c);
-          }
+      const l = NEAR[p], key = this.key, s1 = this.sh[1], s2 = this.sh[2], t1 = this.t1, t2 = this.t2;
+      for (let i = 0; i < l.length; i += 2) {
+        const e = l[i], k = key[e] += delta * (1 << l[i + 1]), q = e >> 2, empty = !this.b[q];
+        let v = t1[k];
+        v = v ? v - 1 : fill(t1, this.ruleOf[1], 1, k);
+        if (s1[e] !== v) {
+          s1[e] = v;
+          if (empty) this.sum(q, 1);
+        }
+        v = t2[k];
+        v = v ? v - 1 : fill(t2, this.ruleOf[2], 2, k);
+        if (s2[e] !== v) {
+          s2[e] = v;
+          if (empty) this.sum(q, 2);
         }
       }
-      for (let yy = Math.max(0, y - 2); yy <= Math.min(N - 1, y + 2); yy++) for (let xx = Math.max(0, x - 2); xx <= Math.min(N - 1, x + 2); xx++) this.near[yy * N + xx] += dn;
+      const n2 = NEAR2[p], dn = delta > 0 ? 1 : 255;
+      for (let i = 0; i < n2.length; i++) this.near[n2[i]] += dn;
     }
     /** 이 수로 완성되는가 (두기 전에 확인) */
     wins(p, c = this.turn) {
@@ -206,7 +242,7 @@
       this.hb ^= ZB[p * 3 + c];
       this.hist.push(p);
       this.n++;
-      this.touch(p, 1);
+      this.touch(p, c);
       this.turn = 3 - c;
     }
     take() {
@@ -217,7 +253,7 @@
       this.ha ^= ZA[p * 3 + c];
       this.hb ^= ZB[p * 3 + c];
       this.n--;
-      this.touch(p, 255);
+      this.touch(p, -c);
     }
     /** 렌주 금수 판정. 정확한 오목이 먼저다. */
     forbidden(p, depth = 0) {
@@ -305,6 +341,7 @@
     ttF = new Int8Array(1 << 18);
     buf = Array.from({ length: 64 }, () => []);
     width = 10;
+    sc = new Float64Array(NN);
     constructor(g) {
       this.g = g;
     }
@@ -333,7 +370,19 @@
         out.push(p);
       }
       const va = g.val[c], vd = g.val[o];
-      out.sort((a, b) => va[b] * 1.15 + vd[b] - (va[a] * 1.15 + vd[a]) || a - b);
+      const sc = this.sc;
+      for (const p of out) sc[p] = va[p] * 1.15 + vd[p];
+      const lim = Math.min(out.length, threat ? width + 8 : width) + (c === 1 && g.rule === "renju" ? 12 : 0);
+      for (let i = 0; i < lim && i < out.length; i++) {
+        let m = i;
+        for (let j = i + 1; j < out.length; j++) if (sc[out[j]] > sc[out[m]]) m = j;
+        if (m !== i) {
+          const t = out[i];
+          out[i] = out[m];
+          out[m] = t;
+        }
+      }
+      if (out.length > lim) out.length = lim;
       if (c === 1 && g.rule === "renju") {
         let k = 0;
         for (const p of out) if (!g.forbidden(p)) out[k++] = p;
@@ -347,12 +396,7 @@
       const g = this.g, c = g.turn, o = 3 - c;
       const A = g.cnt[c], D = g.cnt[o];
       if (A[C_WIN]) return 6e3;
-      let a = 0, d = 0;
-      const va = g.val[c], vd = g.val[o];
-      for (let p = 0; p < NN; p++) if (g.near[p] && !g.b[p]) {
-        a += va[p];
-        d += vd[p];
-      }
+      const a = g.tot[c], d = g.tot[o];
       if (D[C_WIN]) return a * 0.6 - d * 0.6 - (A[C_FOUR] || A[C_43] ? 250 : 650);
       return a * 1.25 - d + (A[C_43] ? 1500 : 0) + (A[C_33] && !D[C_FOUR] ? 500 : 0) - (D[C_43] ? 300 : 0);
     }
@@ -511,7 +555,7 @@
     }
     think(o) {
       const t0 = now(), g = this.g, c = g.turn, rng = new Rng(o.seed + g.n * 7919), L = o.level;
-      this.end = t0 + o.ms;
+      this.end = t0 + o.ms * (L >= 2 ? 0.92 : 1);
       this.nodes = 0;
       this.width = KEEP[L];
       const done = (move, value, cands, depth) => ({ move, value: Math.max(-1, Math.min(1, value)), cands, depth, nodes: this.nodes, ms: now() - t0 });
@@ -530,6 +574,7 @@
       }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
       let scored = base.map((p) => [p, g.val[c][p] * 1.15 + g.val[3 - c][p] - 1e4]);
+      o.best?.(base[0], 0);
       let reached = 0;
       const guard = (f, share) => {
         const e = this.end;
@@ -575,10 +620,11 @@
         cur.sort((a, b) => b[1] - a[1]);
         scored = cur;
         reached = d;
+        o.best?.(cur[0][0], Math.tanh(cur[0][1] / 900));
         if (Math.abs(scored[0][1]) > WIN - 100) break;
       }
       if (L >= 2 && reached && scored[0][1] < WIN - 100) {
-        this.end = Math.max(this.end, now() + o.ms * 0.12);
+        this.end = Math.max(this.end, now() + o.ms * 0.08);
         for (let i = 0; i < Math.min(6, scored.length); i++) {
           let bad = false;
           g.put(scored[i][0]);
@@ -1064,6 +1110,11 @@
           if (Math.abs(v) < MATE - 200 && (f === 0 || f === 1 && v >= beta || f === 2 && v <= alpha)) return v;
         }
       }
+      const pv = beta - alpha > 1, st = chk || pv || depth > 3 ? 0 : this.evaluate();
+      if (!chk && !pv && depth <= 3 && Math.abs(beta) < MATE - 200) {
+        if (st - 140 * depth >= beta) return st;
+        if (depth === 1 && st + 320 < alpha) return this.quiesce(alpha, beta, ply, 0);
+      }
       if (!chk && nul && depth >= 3 && beta < MATE - 200) {
         g.make(PASS);
         let v;
@@ -1093,7 +1144,7 @@
           try {
             if (n === 1) v = -this.search(depth - 1, -beta, -alpha, ply + 1, true);
             else {
-              const red = depth >= 3 && n > 5 && !cap && !chk ? n > 14 ? 2 : 1 : 0;
+              const red = depth >= 3 && n > 5 && !cap && !chk ? n > 24 && depth >= 5 ? 3 : n > 12 ? 2 : 1 : 0;
               v = -this.search(depth - 1 - red, -alpha - 1, -alpha, ply + 1, true);
               if (v > alpha && red) v = -this.search(depth - 1, -alpha - 1, -alpha, ply + 1, true);
               if (v > alpha && v < beta) v = -this.search(depth - 1, -beta, -alpha, ply + 1, true);
@@ -1168,6 +1219,7 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
+      o.best?.(scored[0][0], 0);
       let reached = 0;
       const slack = o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
       for (let d = 1; d <= (o.exact ? Math.max(4, DEPTH2[L]) : DEPTH2[L]); d++) {
@@ -1197,6 +1249,7 @@
         cur.sort((a, b) => b[1] - a[1]);
         scored = cur;
         reached = d;
+        o.best?.(cur[0][0], nv(cur[0][1]));
         if (Math.abs(scored[0][1]) > MATE - 200) break;
       }
       const top = scored[0][1];
@@ -1795,7 +1848,7 @@
   var r8 = (r) => r.int(8) !== 0;
   var KEEP3 = [6, 10, 16, 24];
   var DEPTH3 = [2, 3, 4, 12];
-  var SIMS = [700, 3e3, 14e3, 6e4];
+  var SIMS = [400, 1800, 8e3, 2e5];
   var BadukAI = class {
     constructor(g) {
       this.g = g;
@@ -2131,12 +2184,18 @@
       if (!ch.length) return done(0, 0, [{ move: PASS, score: 0, reason: "유효한 끝내기가 남지 않았습니다." }], 1);
       this.root.ch = ch;
       this.sim.rng = new Rng(o.seed * 31 + b.moves * 1009 + 7);
-      const t = new Board(b.n), cap = SIMS[L];
+      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(120, SIMS[L] * Math.min(1, o.ms / LEVEL_MS[L]));
       let sum = 0;
+      const lead = () => ch.reduce((a, c) => c.v > a.v ? c : a);
+      o.best?.(b.ix(ch[0].m), 0);
       while (this.nodes < cap && (this.nodes & 7 || now() < this.end)) {
         t.copy(b);
         sum += this.iterate(t);
         this.nodes++;
+        if (o.best && this.nodes % 200 === 0) {
+          const c = lead();
+          o.best(b.ix(c.m), (c.w / (c.v || 1) - 0.5) * 2);
+        }
       }
       const sorted = ch.slice().sort((a, c) => c.v - a.v || c.w / (c.v || 1) - a.w / (a.v || 1));
       const wr = (c) => c.v ? c.w / c.v : 0;
@@ -2191,7 +2250,7 @@
   self.onmessage = (e) => {
     const { id, type, setup, moves, opt } = e.data;
     try {
-      self.postMessage({ id, ok: true, data: type === "dead" ? deadStones(setup, moves) : think(setup, moves, opt) });
+      self.postMessage({ id, ok: true, data: type === "dead" ? deadStones(setup, moves) : think(setup, moves, { ...opt, best: (move, value) => self.postMessage({ id, best: { move, value } }) }) });
     } catch (x) {
       self.postMessage({ id, ok: false, error: String(x?.stack ?? x) });
     }

@@ -61,3 +61,4 @@ input[type=range]{width:100%;height:36px;accent-color:#d9ad5c}.tabs{display:flex
 @media(max-height:660px){.acts button{min-height:48px}.pl{min-height:48px;padding:2px 8px}.top .ic{height:42px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 .box .seg button:has(small){flex-basis:40%}
+.gate{position:absolute;inset:0;z-index:4;display:grid;align-items:end;justify-items:center;padding-bottom:calc(var(--sab) + 9vh);background:linear-gradient(#0000 44%,#041615f5 60%)}.gate span{font:400 1.45rem/1 Title,serif;color:#fff3d2;padding:16px 34px;border-block:1px solid #ffdf8f99;background:linear-gradient(90deg,#0000,#0b2c2bcc 20%,#0b2c2bcc 80%,#0000);animation:breathe 1.9s ease-in-out infinite}@keyframes breathe{50%{opacity:.45}}
