@@ -1,5 +1,5 @@
 // 게임 버전과 설치 파일 목록. 파일을 고치면 VERSION을 바꾸세요 (예: '1.0.1').
-self.VERSION='1.1.1-81be4a';
+self.VERSION='1.1.2-7d1113';
 self.FILES=[[".nojekyll", 0],
 ["art/Charlotte.webp", 43308],
 ["art/Daniel.webp", 39530],
@@ -38,7 +38,7 @@ self.FILES=[[".nojekyll", 0],
 ["js/state.js", 8860],
 ["js/study.js", 27399],
 ["js/talk.js", 25958],
-["js/title.js", 15297],
+["js/title.js", 15385],
 ["js/views.js", 50910],
 ["manifest.webmanifest", 631],
 ["snd/again.mp3", 16345],

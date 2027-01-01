@@ -16,7 +16,7 @@ window.addEventListener('appinstalled',()=>{prompt=null;toast(L('앱으로 설�
 function layout(){const t=$('.title');if(!t)return;const W=t.clientWidth,H=t.clientHeight,st=parseFloat(getComputedStyle(t).getPropertyValue('--stpx'))||0;
   let s=Math.min(W/850,H/1640);if(s*941<Math.min(W,330))s=Math.min(W,330)/941;
   const h=1672*s,extra=H-h,ty=extra>0?Math.min(extra*.45,60*s)-60*s:-(60+Math.min(26,Math.max(0,-extra/s)*.6))*s;
-  t.style.setProperty('--s',`${s}`);t.classList.toggle('nar',941*s<W-2);t.style.setProperty('--ty',ty+'px');$('.tscene').style.height=Math.max(2152*s,0)+'px';}
+  t.style.setProperty('--s',`${s}`);t.classList.toggle('nar',941*s<W-2);t.style.setProperty('--ty',ty+'px');const over=ty+1712*s>H+30;t.style.overflowY=over?'auto':'hidden';if(!over)t.scrollTop=0;$('.tscene').style.height=Math.max(2152*s,0)+'px';}
 addEventListener('resize',layout);
 const Y=[1038,1192,1342,1496];
 export function title(){
