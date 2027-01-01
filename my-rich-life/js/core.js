@@ -13,12 +13,20 @@ const run=(e,ev)=>{const[n,...r]=e.dataset.a.split(':');if(act[n])act[n](r.join(
 document.addEventListener('click',ev=>{const e=ev.target.closest('[data-a]');if(e&&!e.disabled){if(!/^(tkMic|tkSend|buy|look|trip)/.test(e.dataset.a))fx('tap',.5);run(e,ev)}});
 document.addEventListener('keydown',ev=>{if(ev.key==='Escape'&&!sheetEl.hidden&&!sheetEl.dataset.hard)closeSheet()});
 let back=null;
-export function sheet(html,hard){back=back||document.activeElement;sheetEl.innerHTML=`<div class="sh" role="dialog" aria-modal="true" tabindex="-1">${html}</div>`;sheetEl.hidden=false;sheetEl.dataset.hard=hard?1:'';$('.sh').focus({preventScroll:true})}
+export function sheet(html,hard){back=back||document.activeElement;sheetEl.innerHTML=`<div class="sh" role="dialog" aria-modal="true" tabindex="-1">${hard?'':`<button class="shx" data-a="close" aria-label="${L('닫기','Close')}">${ic('x')}</button>`}${html}</div>`;sheetEl.hidden=false;sheetEl.dataset.hard=hard?1:'';$('.sh').focus({preventScroll:true})}
 export function closeSheet(){sheetEl.hidden=true;sheetEl.innerHTML='';if(back&&back.isConnected)back.focus({preventScroll:true});back=null}
 sheetEl.addEventListener('click',e=>{if(e.target===sheetEl&&!sheetEl.dataset.hard)closeSheet()});
 act.close=closeSheet;
-let tt;export function toast(s){toastEl.textContent=s;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),2400)}
+let tt;export function toast(s){toastEl.textContent=s;toastEl.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>toastEl.classList.remove('on'),Math.min(7000,2200+Math.max(0,s.length-14)*70))}
 export function confirmBox(title,body,yes,fn,no){act.yes=()=>{closeSheet();fn()};sheet(`<h2>${title}</h2><p>${body}</p><div class="row"><button class="btn l grow" data-a="close">${no||L('취소','Cancel')}</button><button class="btn grow" data-a="yes">${yes}</button></div>`)}
 export const me=(o)=>avatar(st.av,st.eq,o);
 export const date=t=>new Date(t).toLocaleDateString(meta.lang==='en'?'en-US':'ko-KR',{month:'short',day:'numeric'});
 export const applyMeta=()=>{document.documentElement.lang=meta.lang;document.documentElement.style.fontSize=(16*meta.font/100)+'px';document.body.classList.toggle('still',!meta.motion)};
+
+// 아래에 내용이 더 있으면 내려 보기 단추를 띄운다. 누르면 한 화면씩 내려간다
+const more=document.createElement('button');more.id='more';more.type='button';more.hidden=true;more.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 9l7 7 7-7"/></svg>';document.body.append(more);
+const box=()=>!sheetEl.hidden?$('.sh'):$('.win')||$('.bubs')||$('.game .view');
+let mq=0;const chk=()=>{mq=0;const b=box(),left=b?b.scrollHeight-b.scrollTop-b.clientHeight:0;if(!b||left<36){more.hidden=true;return}const r=b.getBoundingClientRect();more.hidden=false;more.setAttribute('aria-label',L('아래 내용 더 보기','Scroll down'));more.style.left=(r.right-62)+'px';more.style.top=(Math.min(r.bottom,innerHeight)-60)+'px'};
+export const moreCheck=()=>{if(!mq)mq=requestAnimationFrame(chk)};
+more.addEventListener('click',()=>{const b=box();b&&b.scrollBy({top:b.clientHeight*.8,behavior:document.body.classList.contains('still')?'auto':'smooth'})});
+document.addEventListener('scroll',moreCheck,true);addEventListener('resize',moreCheck);new MutationObserver(moreCheck).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','class']});
