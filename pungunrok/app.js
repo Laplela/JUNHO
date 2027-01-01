@@ -3205,6 +3205,15 @@
         };
         s.start();
         beg(b.duration);
+        let left = b.duration + 1.5;
+        const guard = setInterval(() => {
+          if (cur !== me) return clearInterval(guard);
+          if (!document.hidden && (left -= 0.5) <= 0) {
+            clearInterval(guard);
+            cur = null;
+            fin(true);
+          }
+        }, 500);
       } catch {
         mute();
       }
