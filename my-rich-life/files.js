@@ -1,7 +1,6 @@
 // 게임 버전과 설치 파일 목록. 파일을 고치면 VERSION을 바꾸세요 (예: '1.0.1').
-self.VERSION='1.1.2-7d1113';
-self.FILES=[[".nojekyll", 0],
-["art/Charlotte.webp", 43308],
+self.VERSION='1.1.3-7d1113';
+self.FILES=[["art/Charlotte.webp", 43308],
 ["art/Daniel.webp", 39530],
 ["art/Elizabeth.webp", 54892],
 ["art/Emma.webp", 58206],
