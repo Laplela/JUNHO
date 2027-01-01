@@ -121,3 +121,6 @@ body.moon.ride3 #near{display:none}
 /* 조이스틱은 조금 아래로, 1인칭·3인칭 버튼은 확대·축소 바로 위에 */
 #stick{bottom:calc(74px + var(--sb))}#zoom{bottom:calc(200px + var(--sb));flex-wrap:wrap;width:88px}#zoom #vw{order:-1;flex:0 0 88px;justify-content:center;padding:0}body.moon.ride3 #zoom{bottom:calc(74px + var(--sb))}
 @media(max-height:560px) and (min-width:560px){#stick{bottom:calc(62px + var(--sb))}#zoom{bottom:calc(188px + var(--sb))}body.moon.ride3 #zoom{bottom:calc(66px + var(--sb))}}
+/* 안내 방송 자막 */
+#say3{position:absolute;left:108px;right:12px;top:calc(158px + var(--st));margin:0 auto;width:fit-content;max-width:min(330px,calc(100% - 120px));background:rgba(18,48,58,.55);padding:6px 12px;border-radius:11px;font-size:13.5px;line-height:1.45;text-align:center;text-shadow:0 1px 3px rgba(0,0,0,.6);word-break:keep-all;pointer-events:none}
+@media(max-height:560px) and (min-width:560px){#say3{top:calc(52px + var(--st));left:150px;right:230px;max-width:420px}body.drive #say3{display:none}}
