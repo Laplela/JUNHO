@@ -18,8 +18,10 @@ export class Purse {
   food() { return Object.keys(this.w.i).filter(k => k.startsWith('food:') && FOOD[k.slice(5)]).map(k => [k.slice(5), this.w.i[k]]); }
   goods() { return Object.keys(this.w.i).filter(k => k.startsWith('good:') && GOODS[k.slice(5)]).map(k => [k.slice(5), this.w.i[k]]); }
   fish() { return Object.keys(this.w.i).filter(k => k.startsWith('fish:')).map(k => { const [, n, cm] = k.split(':'); return [k, n, +cm || 0, this.w.i[k]]; }); }
-  has(k) { return this.w.t[k] === day(); }
-  // 티켓: 사면 가방에 들어가고, 처음 대는 순간 오늘 날짜 도장이 찍혀 하루 동안 다시 쓸 수 있다
+  has(k) { return !!this.w.t[k]; }
+  // 밖으로 나가면 쓰던 티켓은 반환된다
+  back(k) { if (!this.w.t[k]) return false; delete this.w.t[k]; this.save(); return true; }
+  // 티켓: 사면 가방에 들어가고, 한 번 내면 밖으로 나갈 때까지 쓴다
   tickets(k) { return this.w.i['ticket:' + k] || 0; }
   ready(k) { return this.has(k) || this.tickets(k) > 0; }
   buy(k) { if (!this.pay(PASS[k][1], PASS[k][0])) return false; if (this.add('ticket:' + k)) return true; this.earn(PASS[k][1], '돌려받기'); return false; }
