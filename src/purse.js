@@ -1,10 +1,10 @@
 // 게임 속 돈과 가방. 진짜 돈과는 아무 상관이 없다. 계정에 함께 저장되어 다른 기기에서도 이어진다
 import { FOOD } from './food.js';
 const won = n => n.toLocaleString() + '원', day = () => { const d = new Date(); return d.getFullYear() * 1e4 + (d.getMonth() + 1) * 100 + d.getDate(); };
-export const PASS = { park: ['놀이공원 입장권', 15000], water: ['물놀이장 이용권', 10000] };
+export const PASS = { park: ['놀이공원 티켓', 15000], water: ['물놀이장 티켓', 10000] };
 export const fishPrice = (n, cm) => n === '낡은 장화' ? 10 : n === '반짝이는 조개' ? 1500 : Math.round((300 + cm * cm * .7 * (/황금/.test(n) ? 8 : 1)) / 10) * 10;
 // 가방 정리 기준
-export const CATS = [['all', '전체'], ['fish', '물고기'], ['food', '음식'], ['gear', '내 장비'], ['pass', '이용권']];
+export const CATS = [['all', '전체'], ['fish', '물고기'], ['food', '음식'], ['gear', '내 장비'], ['pass', '티켓']];
 export class Purse {
   constructor(acct, toast) { this.a = acct; this.toast = toast; }
   get w() { const w = this.a.wal; return w && Number.isFinite(w.c) && w.i ? w : this.a.wal = { c: 50000, d: 0, h: 0, i: {}, t: {} }; }
@@ -19,7 +19,11 @@ export class Purse {
   food() { return Object.keys(this.w.i).filter(k => k.startsWith('food:') && FOOD[k.slice(5)]).map(k => [k.slice(5), this.w.i[k]]); }
   fish() { return Object.keys(this.w.i).filter(k => k.startsWith('fish:')).map(k => { const [, n, cm] = k.split(':'); return [k, n, +cm || 0, this.w.i[k]]; }); }
   has(k) { return this.w.t[k] === day(); }
-  pass(k) { if (this.has(k)) return this.toast('오늘 쓸 수 있는 표가 이미 있어요.'); if (!this.pay(PASS[k][1], PASS[k][0])) return; this.w.t[k] = day(); this.save(); }
+  // 티켓: 사면 가방에 들어가고, 처음 대는 순간 오늘 날짜 도장이 찍혀 하루 동안 다시 쓸 수 있다
+  tickets(k) { return this.w.i['ticket:' + k] || 0; }
+  ready(k) { return this.has(k) || this.tickets(k) > 0; }
+  buy(k) { if (!this.pay(PASS[k][1], PASS[k][0])) return false; if (this.add('ticket:' + k)) return true; this.earn(PASS[k][1], '돌려받기'); return false; }
+  stamp(k) { if (this.has(k)) return true; if (!this.take('ticket:' + k)) return false; this.w.t[k] = day(); this.save(); return true; }
   // 자동 정리: 종류별로 모으고 물고기는 큰 것부터
   tidy() { const i = this.w.i, K = Object.keys(i), o = {}, rank = k => k.startsWith('fish:') ? 0 : 1; K.sort((a, b) => rank(a) - rank(b) || (rank(a) ? a.localeCompare(b, 'ko') : b.split(':')[2] - a.split(':')[2])); for (const k of K) o[k] = i[k]; this.w.i = o; this.save(); }
 }
