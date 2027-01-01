@@ -3121,10 +3121,14 @@
     if (!bgm || !ctx) return;
     const { s, g } = bgm, t = ctx.currentTime;
     bgm = null;
-    g.gain.cancelScheduledValues(t);
-    g.gain.setValueAtTime(Math.max(1e-4, g.gain.value), t);
-    g.gain.linearRampToValueAtTime(1e-4, t + 0.6);
-    s.stop(t + 0.65);
+    try {
+      g.gain.cancelScheduledValues(t);
+      g.gain.setValueAtTime(Math.max(1e-4, g.gain.value), t);
+      g.gain.linearRampToValueAtTime(1e-4, t + 0.6);
+      s.stop(t + 0.65);
+    } catch {
+      g.disconnect();
+    }
   }
   var packs = /* @__PURE__ */ new Map();
   var index = null;
