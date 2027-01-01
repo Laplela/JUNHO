@@ -18,6 +18,15 @@
   });
   var LEVEL_MS = [500, 1e3, 1800, 2400];
   var HARD_MS = 2850;
+  function tier(skill) {
+    const s = Math.max(0, Math.min(100, skill)), f = (a, b) => 0.5 + 0.5 * Math.min(1, (s - a) / (b - a));
+    return s < 50 ? { level: 0, ease: 1 - s / 50, share: 1 } : s < 66 ? { level: 1, ease: 0, share: f(50, 65) } : s < 86 ? { level: 2, ease: 0, share: f(66, 85) } : { level: 3, ease: 0, share: f(86, 100) };
+  }
+  var LEVEL_SKILL = [8, 36, 68, 100];
+  var stageSkill = (no) => {
+    const t = (no - 1) / 39;
+    return Math.round(100 * (0.55 * t + 0.45 * t * t));
+  };
   var Rng = class {
     s;
     constructor(seed) {
@@ -367,18 +376,18 @@
     gen(ply, width) {
       const g = this.g, c = g.turn, o = 3 - c, out = this.buf[ply];
       out.length = 0;
-      const A = g.cnt[c], D = g.cnt[o], ca = g.cls[c], cd = g.cls[o];
+      const A = g.cnt[c], D2 = g.cnt[o], ca = g.cls[c], cd = g.cls[o];
       if (A[C_FIVE]) {
         for (let p = 0; p < NN; p++) if (ca[p] === C_FIVE) {
           out.push(p);
           return out;
         }
       }
-      if (D[C_FIVE]) {
+      if (D2[C_FIVE]) {
         for (let p = 0; p < NN; p++) if (cd[p] === C_FIVE && g.legal(p)) out.push(p);
         return out;
       }
-      const threat = D[C_WIN] > 0;
+      const threat = D2[C_WIN] > 0;
       for (let p = 0; p < NN; p++) {
         if (g.b[p] || !g.near[p]) continue;
         if (threat && !(ca[p] >= C_FOUR || cd[p] >= C_FOUR)) continue;
@@ -409,11 +418,11 @@
     }
     evaluate() {
       const g = this.g, c = g.turn, o = 3 - c;
-      const A = g.cnt[c], D = g.cnt[o];
+      const A = g.cnt[c], D2 = g.cnt[o];
       if (A[C_WIN]) return 6e3;
       const a = g.tot[c], d = g.tot[o];
-      if (D[C_WIN]) return a * 0.6 - d * 0.6 - (A[C_FOUR] || A[C_43] ? 250 : 650);
-      return a * 1.25 - d + (A[C_43] ? 1500 : 0) + (A[C_33] && !D[C_FOUR] ? 500 : 0) - (D[C_43] ? 300 : 0);
+      if (D2[C_WIN]) return a * 0.6 - d * 0.6 - (A[C_FOUR] || A[C_43] ? 250 : 650);
+      return a * 1.25 - d + (A[C_43] ? 1500 : 0) + (A[C_33] && !D2[C_FOUR] ? 500 : 0) - (D2[C_43] ? 300 : 0);
     }
     search(depth, alpha, beta, ply) {
       this.tick();
@@ -434,19 +443,19 @@
           if (f === 0 || f === 1 && v >= beta || f === 2 && v <= alpha) return v;
         }
       }
-      const list = this.gen(ply, Math.max(5, this.width - ply));
-      if (!list.length) return forced ? -(WIN - ply - 1) : this.evaluate();
+      const list2 = this.gen(ply, Math.max(5, this.width - ply));
+      if (!list2.length) return forced ? -(WIN - ply - 1) : this.evaluate();
       if (tm >= 0) {
-        const i = list.indexOf(tm);
+        const i = list2.indexOf(tm);
         if (i > 0) {
-          list.splice(i, 1);
-          list.unshift(tm);
+          list2.splice(i, 1);
+          list2.unshift(tm);
         }
       }
-      let best = -INF, bm = list[0];
+      let best = -INF, bm = list2[0];
       const a0 = alpha;
-      for (let i = 0; i < list.length; i++) {
-        const p = list[i];
+      for (let i = 0; i < list2.length; i++) {
+        const p = list2[i];
         g.put(p);
         let v;
         try {
@@ -568,6 +577,40 @@
       if (d === C_3) return "상대의 열린 삼이 자라기 전에 견제합니다.";
       return g.val[c][p] >= g.val[o][p] ? "내 돌의 연결과 확장이 가장 좋습니다." : "상대 돌의 연결을 끊는 급소입니다.";
     }
+    /** 쉬운 상대: 눈앞의 위협만 보고, 두 방향이 겹치는 공격은 자주 놓친다 */
+    easy(ease, rng) {
+      const g = this.g, c = g.turn, o = 3 - c;
+      let best = -1, bv = -INF;
+      const shape = (p, k) => {
+        let v = 0, open4 = false;
+        for (let d = 0; d < 4; d++) {
+          const s = g.sh[k][p * 4 + d];
+          v += VAL[s];
+          if (s === OPEN4) open4 = true;
+        }
+        return { v, open4 };
+      };
+      let guard = false;
+      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, o).open4) guard = true;
+      let mine = -1;
+      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, c).open4 && g.legal(p)) mine = p;
+      if (guard && rng.float() < (ease - 0.3) * 0.62) guard = false;
+      if (mine >= 0 && rng.float() > ease * 0.6) return mine;
+      const miss = rng.float() < ease * 0.9;
+      for (let p = 0; p < NN; p++) {
+        if (g.b[p] || !g.near[p] || !g.legal(p)) continue;
+        const a = shape(p, c), d = shape(p, o);
+        if (guard && !(g.cls[o][p] >= C_FOUR && (d.open4 || [0, 1, 2, 3].some((q) => g.sh[o][p * 4 + q] === FOUR)))) continue;
+        let v = Math.min(a.v, 260) * (1.1 - ease * 0.6) + (d.open4 ? guard ? 600 : 60 : Math.min(d.v, 260)) * (1 - ease * 0.35);
+        if (!miss) v += g.val[c][p] - a.v + (g.val[o][p] - d.v);
+        v *= 1 + (rng.float() - 0.5) * ease * 1.1;
+        if (v > bv) {
+          bv = v;
+          best = p;
+        }
+      }
+      return best;
+    }
     think(o) {
       const t0 = now(), g = this.g, c = g.turn, rng = new Rng(o.seed + g.n * 7919), L = o.level;
       this.end = t0 + o.ms * (L >= 2 ? 0.92 : 1);
@@ -588,6 +631,11 @@
         return done(-1, -1, [], 0);
       }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
+      const ease = o.exact ? 0 : o.ease ?? 0;
+      if (ease > 0.3) {
+        const p = this.easy(ease, rng);
+        if (p >= 0) return one(p, Math.tanh((g.tot[c] - g.tot[3 - c]) / 900));
+      }
       let scored = base.map((p) => [p, g.val[c][p] * 1.15 + g.val[3 - c][p] - 1e4]);
       o.best?.(base[0], 0);
       let reached = 0;
@@ -654,17 +702,17 @@
         }
       }
       const top = scored[0][1];
-      let pick = scored[0][0];
+      let pick2 = scored[0][0];
       if (!o.exact && L < 2 && Math.abs(top) < 5e3) {
-        const pool2 = scored.filter((s) => top - s[1] <= (L === 0 ? 60 : 25)).slice(0, L === 0 ? 3 : 2);
-        pick = pool2[rng.int(pool2.length)][0];
+        const pool2 = scored.filter((s) => top - s[1] <= (L === 0 ? 60 + ease * 300 : 25)).slice(0, L === 0 ? 3 : 2);
+        pick2 = pool2[rng.int(pool2.length)][0];
       } else if (o.style === "complex" && Math.abs(top) < 5e3) {
         const pool2 = scored.filter((s) => top - s[1] <= 2);
         pool2.sort((a, b) => g.val[c][b[0]] - g.val[c][a[0]]);
-        pick = pool2[0][0];
+        pick2 = pool2[0][0];
       }
       const nv = (v) => v > 5e3 ? 1 : v < -5e3 ? -1 : Math.tanh(v / 900);
-      return done(pick, nv(top), scored.slice(0, 3).map(([move, s]) => ({ move, score: nv(s), reason: this.reason(move) })), reached);
+      return done(pick2, nv(top), scored.slice(0, 3).map(([move, s]) => ({ move, score: nv(s), reason: this.reason(move) })), reached);
     }
   };
 
@@ -1217,6 +1265,34 @@
       if (p === CHA) return "차를 활동하기 좋은 줄로 옮깁니다.";
       return `${nm(p)}의 위치를 개선해 다음 위협을 만듭니다.`;
     }
+    /** 쉬운 상대: 한 수 앞만 본다. 큰 기물을 잡히는 자리로 옮기지는 않지만, 공격받는 기물이나 공짜 기물을 놓칠 때가 있다 */
+    easy(ease, rng, moves) {
+      const g = this.g, me = g.turn, op = 3 - me, see = 1 - ease * 0.62, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
+      const noticed = /* @__PURE__ */ new Map();
+      for (let s = 0; s < S; s++) {
+        const p = g.b[s];
+        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA ? Math.max(see, 0.8) : see));
+      }
+      let best = moves[0], bv = -INF2;
+      const base = g.score;
+      for (const m of moves) {
+        const f = from(m), t = to(m), v = MV[g.b[f] & 7], king = (g.b[f] & 7) === KING, cap = g.b[t] ? MV[g.b[t] & 7] : 0;
+        let r = 0;
+        if (cap && (t === lastTo || rng.float() < see)) r += cap;
+        if (!king && noticed.get(f)) r += v * 0.7;
+        g.make(m);
+        const pos = (g.score - base) * sgn - cap;
+        if (!king && g.attacked(t, op) && rng.float() < 1 - ease * (v >= 1300 ? 0.08 : v >= 500 ? 0.3 : 0.42)) r -= v * (g.attacked(t, me) ? 0.55 : 1);
+        if (g.inCheck()) r += 20 * (1 - ease);
+        g.unmake();
+        r += pos * (1.2 - ease * 0.6) + rng.float() * (60 + ease * 190);
+        if (r > bv) {
+          bv = r;
+          best = m;
+        }
+      }
+      return best;
+    }
     think(o) {
       const t0 = now(), g = this.g, me = g.turn, L = o.level, rng = new Rng(o.seed + g.ply * 7919);
       this.end = t0 + o.ms;
@@ -1224,7 +1300,8 @@
       const done = (move, v, c, d) => ({ move, value: nv(v), cands: c.slice(0, 3).map(([m, s]) => ({ move: m, score: nv(s), reason: this.reason(m, s) })), depth: d, nodes: this.nodes, ms: now() - t0 });
       const moves = g.legalMoves();
       if (!moves.length) return done(PASS, -1, [[PASS, 0]], 0);
-      for (const m of moves) {
+      const ez = o.exact ? 0 : o.ease ?? 0;
+      if (!(ez > 0.4 && rng.float() < ez * 0.75)) for (const m of moves) {
         g.make(m);
         const win = g.inCheck() && !g.legalMoves().length;
         g.unmake();
@@ -1236,10 +1313,15 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
+      if (!o.exact && (o.ease ?? 0) > 0.3) {
+        const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g.score;
+        return done(m, v, [[m, v]], 1);
+      }
       o.best?.(scored[0][0], 0);
       let reached = 0;
-      const slack = o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
-      for (let d = 1; d <= (o.exact ? Math.max(4, DEPTH2[L]) : DEPTH2[L]); d++) {
+      const ease = o.exact ? 0 : o.ease ?? 0, maxD = o.exact ? Math.max(4, DEPTH2[L]) : ease > 0.35 ? 1 : DEPTH2[L];
+      const slack = ease ? 900 : o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
+      for (let d = 1; d <= maxD; d++) {
         const cur2 = [];
         let alpha = -INF2;
         const ply = g.ply;
@@ -1270,11 +1352,28 @@
         if (Math.abs(scored[0][1]) > MATE - 200) break;
       }
       const top = scored[0][1];
-      let pick = scored[0][0];
-      if (!o.exact && Math.abs(top) < 2e4) {
+      let pick2 = scored[0][0];
+      if (ease && Math.abs(top) < 2e4) {
+        const lastTo = g.moves.length && g.moves[g.moves.length - 1] !== PASS ? to(g.moves[g.moves.length - 1]) : -1, chk = g.inCheck();
+        let list2 = scored;
+        if (!chk && rng.float() < ease * 0.6) {
+          const q = scored.filter((s) => !g.b[to(s[0])] || to(s[0]) === lastTo);
+          if (q.length) list2 = q;
+        }
+        const t2 = list2[0][1], tol = 40 + ease * 190;
+        let bv = -INF2;
+        for (const [m, v] of list2) {
+          if (t2 - v > tol) continue;
+          const r = v + (rng.float() - 0.5) * 2 * ease * 230;
+          if (r > bv) {
+            bv = r;
+            pick2 = m;
+          }
+        }
+      } else if (!o.exact && Math.abs(top) < 2e4) {
         if (KEEP2[L] > 1) {
           const pool2 = scored.filter((s) => top - s[1] <= GAP[L]).slice(0, KEEP2[L]);
-          pick = pool2[rng.int(pool2.length)][0];
+          pick2 = pool2[rng.int(pool2.length)][0];
         } else if (o.style === "rook" || o.style === "safe") {
           const val = (m) => {
             g.make(m);
@@ -1282,10 +1381,10 @@
             g.unmake();
             return v;
           };
-          pick = scored.filter((s) => top - s[1] <= 6).map((s) => [s[0], val(s[0])]).sort((a, b) => b[1] - a[1])[0][0];
+          pick2 = scored.filter((s) => top - s[1] <= 6).map((s) => [s[0], val(s[0])]).sort((a, b) => b[1] - a[1])[0][0];
         }
       }
-      return done(pick, top, scored, reached);
+      return done(pick2, top, scored, reached);
     }
   };
 
@@ -1321,12 +1420,12 @@
       if (k & 4) [x, y] = [y, x];
       return y * 3 + x;
     }));
-    const list = [...new Set(src2.flatMap((p) => sym.map((s) => s.map((i) => p[i]).join(""))))];
+    const list2 = [...new Set(src2.flatMap((p) => sym.map((s) => s.map((i) => p[i]).join(""))))];
     for (let key = 0; key < 1 << 16; key++) {
       const v = new Array(9).fill(0);
       for (let i = 0; i < 8; i++) v[pos[i]] = key >> 2 * i & 3;
       if (!v.some((x) => x === 1) || !v.some((x) => x === 2)) continue;
-      for (const me of [1, 2]) for (const p of list) {
+      for (const me of [1, 2]) for (const p of list2) {
         let ok = true;
         for (let i = 0; i < 9 && ok; i++) if (i !== 4 && !fits(p[i], v[i], me)) ok = false;
         if (ok) {
@@ -1485,12 +1584,12 @@
     remove(g) {
       const k = this.c[g];
       let s = g, n2 = 0;
-      const list = [];
+      const list2 = [];
       do {
-        list.push(s);
+        list2.push(s);
         s = this.nx[s];
       } while (s !== g);
-      for (const p of list) {
+      for (const p of list2) {
         this.c[p] = 0;
         this.ei[p] = this.en;
         this.emp[this.en++] = p;
@@ -1498,7 +1597,7 @@
         this.hb ^= ZB3[p * 3 + k];
         n2++;
       }
-      for (const p of list) for (const d of this.D) {
+      for (const p of list2) for (const d of this.D) {
         const q = p + d, v = this.c[q];
         if (v === 1 || v === 2) this.addL(this.id[q], p);
       }
@@ -1586,8 +1685,8 @@
       return bad + edge < 2;
     }
     key8(p) {
-      const c = this.c, D = this.D8;
-      return c[p + D[0]] | c[p + D[1]] << 2 | c[p + D[2]] << 4 | c[p + D[3]] << 6 | c[p + D[4]] << 8 | c[p + D[5]] << 10 | c[p + D[6]] << 12 | c[p + D[7]] << 14;
+      const c = this.c, D2 = this.D8;
+      return c[p + D2[0]] | c[p + D2[1]] << 2 | c[p + D2[2]] << 4 | c[p + D2[3]] << 6 | c[p + D2[4]] << 8 | c[p + D2[5]] << 10 | c[p + D2[6]] << 12 | c[p + D2[7]] << 14;
     }
     hash() {
       return this.ha + ":" + this.hb;
@@ -2031,8 +2130,8 @@
     iterate(b) {
       const path = [this.root], col = [];
       let nd = this.root, d = 0;
-      const S3 = this.sim;
-      S3.amaf.fill(0);
+      const S4 = this.sim;
+      S4.amaf.fill(0);
       while (b.passes < 2) {
         if (!nd.ch) {
           if (d >= this.maxD || nd !== this.root && nd.v < (b.n > 13 ? 6 : 3)) break;
@@ -2040,7 +2139,7 @@
         }
         const c = this.select(nd);
         col.push(b.turn);
-        if (c.m && !S3.amaf[c.m]) S3.amaf[c.m] = b.turn;
+        if (c.m && !S4.amaf[c.m]) S4.amaf[c.m] = b.turn;
         if (c.m && !b.ok(c.m)) {
           c.pw = 0;
           c.pv += 50;
@@ -2051,7 +2150,7 @@
         path.push(c);
         d++;
       }
-      const sc = S3.run(b, true) - this.komi;
+      const sc = S4.run(b, true) - this.komi;
       const win = sc > 0 ? 1 : 2;
       const bonus = Math.max(-1, Math.min(1, sc / (b.n * b.n))) * 0.08;
       for (let i = 0; i < path.length; i++) {
@@ -2064,7 +2163,7 @@
         if (x.ch && i < path.length) {
           const k = i < col.length ? col[i] : 0;
           if (k) {
-            for (const c of x.ch) if (c.m && S3.amaf[c.m] === k) {
+            for (const c of x.ch) if (c.m && S4.amaf[c.m] === k) {
               c.av++;
               if (win === k) c.aw++;
             }
@@ -2075,10 +2174,10 @@
     }
     /** 모의 종국으로 본 각 점의 주인 (-1 백 ~ 1 흑) 과 사석 */
     ownership(count, b = this.g.b) {
-      const S3 = this.sim;
-      S3.own.fill(0);
+      const S4 = this.sim;
+      S4.own.fill(0);
       const t = new Board(b.n);
-      S3.rng = new Rng(4242);
+      S4.rng = new Rng(4242);
       for (let i = 0; i < count; i++) {
         t.copy(b);
         t.passes = 0;
@@ -2087,10 +2186,10 @@
           t.ko = 0;
           t.last = 0;
         }
-        S3.run(t, false);
+        S4.run(t, false);
       }
       const r = new Float32Array(b.n * b.n);
-      for (let i = 0; i < r.length; i++) r[i] = S3.own[b.pt(i)] / count;
+      for (let i = 0; i < r.length; i++) r[i] = S4.own[b.pt(i)] / count;
       return r;
     }
     dead(count = 240) {
@@ -2159,6 +2258,7 @@
     }
     think(o) {
       const t0 = now(), g = this.g, b = g.b, k = b.turn, L = o.level, rng = new Rng(o.seed + b.moves * 7919);
+      const ease = o.exact ? 0 : o.ease ?? 0;
       this.keep = KEEP3[L];
       this.maxD = DEPTH3[L];
       this.end = t0 + o.ms;
@@ -2201,7 +2301,7 @@
       if (!ch.length) return done(0, 0, [{ move: PASS, score: 0, reason: "유효한 끝내기가 남지 않았습니다." }], 1);
       this.root.ch = ch;
       this.sim.rng = new Rng(o.seed * 31 + b.moves * 1009 + 7);
-      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(120, SIMS[L] * Math.min(1, o.ms / LEVEL_MS[L]));
+      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(40, (ease ? 400 - ease * 340 : SIMS[L]) * Math.min(1, o.ms / LEVEL_MS[L]));
       let sum = 0;
       const lead = () => ch.reduce((a, c) => c.v > a.v ? c : a);
       o.best?.(b.ix(ch[0].m), 0);
@@ -2218,7 +2318,29 @@
       const wr = (c) => c.v ? c.w / c.v : 0;
       let pk = sorted[0];
       const tv = wr(pk);
-      if (!o.exact && L < 2) {
+      if (ease > 0.5) {
+        const see = 1 - ease * 0.55, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
+        let bv = -99;
+        for (const e of l) {
+          const r = (e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 6.5);
+          const c = ch.find((c2) => c2.m === e.p);
+          if (r > bv) {
+            bv = r;
+            pk = c;
+          }
+        }
+      } else if (ease) {
+        const tol = 0.04 + ease * 0.2;
+        let bv = -9;
+        for (const c of sorted) {
+          if (!c.v || c.pw / c.pv < 0.46 - ease * 0.04 || tv - wr(c) > tol) continue;
+          const r = wr(c) + c.v / (pk.v || 1) * 0.1 * (1 - ease) + (rng.float() - 0.5) * ease * 0.36;
+          if (r > bv) {
+            bv = r;
+            pk = c;
+          }
+        }
+      } else if (!o.exact && L < 2) {
         const pl = sorted.filter((c) => c.v > pk.v * 0.55 && tv - wr(c) < (L ? 0.02 : 0.04)).slice(0, L ? 2 : 3);
         pk = pl[rng.int(pl.length)];
       } else if (!o.exact && o.style === "safe") {
@@ -2415,7 +2537,7 @@
     return { ...s, game, size: game === "omok" ? 15 : game === "janggi" ? 0 : no <= 10 ? 9 : no < 40 ? 13 : 19 };
   };
   var STAGES = { shu: conv(SHU), wei: conv(WEI), wu: conv(WU) };
-  var BANNER = { 유비: "劉", 장비: "張", 장각: "張", 장보: "張", 독우: "督", 공손찬: "公", 화웅: "華", 여포: "呂", 관해: "管", 도겸: "陶", 기령: "紀", 고순: "高", 조조: "曹", 진궁: "陳", 원소: "袁", 공수: "孔", 채모: "蔡", 제갈량: "諸", 하후돈: "夏", 장료: "張", 노숙: "魯", 장소: "張", 조인: "曹", 주유: "周", 황충: "黃", 손권: "孫", 마초: "馬", 장임: "張", 유장: "劉", 장합: "張", 하후연: "夏", 방덕: "龐", 여몽: "呂", 육손: "陸", 맹획: "孟", 강유: "姜", 조진: "曹", 학소: "郝", 사마의: "司", 건석: "蹇", 장량: "張", 동탁: "董", 위홍: "衛", 서영: "徐", 우독: "于", 하의: "何", 양봉: "楊", 장수: "張", 가후: "賈", 안량: "顏", 문추: "文", 저수: "沮", 순우경: "淳", 원상: "袁", 심배: "審", 원담: "袁", 답돈: "蹋", 조운: "趙", 관우: "關", 한수: "韓", 감녕: "甘", 법정: "法", 조식: "曹", 서성: "徐", 마속: "馬", 호옥: "胡", 한충: "韓", 이각: "李", 원술: "袁", 황조: "黃", 장영: "張", 태사자: "太", 유요: "劉", 엄백호: "嚴", 왕랑: "王", 조무: "祖", 유훈: "劉", 허공: "許", 소비: "蘇", 장간: "蔣", 황개: "黃", 방통: "龐", 미방: "糜", 황권: "黃", 조휴: "曹" };
+  var BANNER = { 수경선생: "水", 유비: "劉", 장비: "張", 장각: "張", 장보: "張", 독우: "督", 공손찬: "公", 화웅: "華", 여포: "呂", 관해: "管", 도겸: "陶", 기령: "紀", 고순: "高", 조조: "曹", 진궁: "陳", 원소: "袁", 공수: "孔", 채모: "蔡", 제갈량: "諸", 하후돈: "夏", 장료: "張", 노숙: "魯", 장소: "張", 조인: "曹", 주유: "周", 황충: "黃", 손권: "孫", 마초: "馬", 장임: "張", 유장: "劉", 장합: "張", 하후연: "夏", 방덕: "龐", 여몽: "呂", 육손: "陸", 맹획: "孟", 강유: "姜", 조진: "曹", 학소: "郝", 사마의: "司", 건석: "蹇", 장량: "張", 동탁: "董", 위홍: "衛", 서영: "徐", 우독: "于", 하의: "何", 양봉: "楊", 장수: "張", 가후: "賈", 안량: "顏", 문추: "文", 저수: "沮", 순우경: "淳", 원상: "袁", 심배: "審", 원담: "袁", 답돈: "蹋", 조운: "趙", 관우: "關", 한수: "韓", 감녕: "甘", 법정: "法", 조식: "曹", 서성: "徐", 마속: "馬", 호옥: "胡", 한충: "韓", 이각: "李", 원술: "袁", 황조: "黃", 장영: "張", 태사자: "太", 유요: "劉", 엄백호: "嚴", 왕랑: "王", 조무: "祖", 유훈: "劉", 허공: "許", 소비: "蘇", 장간: "蔣", 황개: "黃", 방통: "龐", 미방: "糜", 황권: "黃", 조휴: "曹" };
   var SHU_M = ["유비", "장비", "제갈량", "관우", "황충", "마초", "조운", "강유", "방통", "법정", "마속"];
   var WU_M = ["손권", "주유", "노숙", "여몽", "육손", "장소", "황개", "감녕", "서성", "태사자"];
   var WEI_M = ["조조", "하후돈", "하후연", "장료", "조인", "장합", "방덕", "조진", "학소", "사마의", "조식", "조휴", "가후"];
@@ -2979,6 +3101,38 @@
           c.stroke();
         }
       }
+      for (const p of v.aims ?? []) {
+        const [x, y] = this.xy(p);
+        c.strokeStyle = "#d8351f";
+        c.lineWidth = C * 0.09;
+        c.beginPath();
+        c.arc(x, y, C * (v.cells[p] ? 0.56 : 0.26), 0, 7);
+        c.stroke();
+        if (!v.cells[p]) {
+          c.fillStyle = "rgba(216,53,31,.35)";
+          c.fill();
+        }
+      }
+      for (const p of v.rings ?? []) {
+        const [x, y] = this.xy(p);
+        c.strokeStyle = "#ffcf3f";
+        c.lineWidth = C * 0.1;
+        c.beginPath();
+        c.arc(x, y, C * 0.5, 0, 7);
+        c.stroke();
+      }
+      for (const [p, n2] of v.marks ?? []) {
+        const [x, y] = this.xy(p);
+        c.fillStyle = "#1f6fb0";
+        c.beginPath();
+        c.arc(x, y, C * 0.33, 0, 7);
+        c.fill();
+        c.fillStyle = "#fff";
+        c.font = `${C * 0.42}px Bold, serif`;
+        c.textAlign = "center";
+        c.textBaseline = "middle";
+        c.fillText(String(n2), x, y + C * 0.02);
+      }
       if (v.check !== void 0 && v.check >= 0) {
         const [x, y] = this.xy(v.check);
         c.strokeStyle = "#e02b1a";
@@ -3451,7 +3605,7 @@
     const opp = 3 - me;
     const el = screen("game " + S2.equip.g, `<div class="bgm" style="${stage ? `background-position:${stage.x}% ${stage.y}%` : ""}"></div>
   <header class="top"><button class="ic" data-a="quit" aria-label="나가기"><svg viewBox="0 0 24 24"><path d="M20 12H5m6-7-7 7 7 7"/></svg></button><div><h1>${esc(title)}</h1><p>${esc(ruleText(set))}</p></div><button class="ic" data-a="menu" aria-label="대국 정보"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button></header>
-  <div class="play"><div class="mid">${bar(opp, "p2")}<div class="host"></div>${bar(me, "p1")}</div>
+  <div class="play"><div class="mid">${bar(opp, "p2")}<div class="host"></div>${s.coach ? '<div class="coach"><b>수경선생</b><p>천천히 두어 보세요. 한 수마다 도움말을 드리겠습니다.</p></div>' : ""}${bar(me, "p1")}</div>
   <aside class="log"><h2>기보</h2><ol></ol></aside></div>
   <footer class="acts"><button data-a="undo"><svg viewBox="0 0 24 24"><path d="M9 5 4 10l5 5M4 10h10a5 5 0 0 1 0 10h-3"/></svg>무르기</button><button data-a="hint"><svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2z"/></svg>힌트</button><button data-a="put" class="put" data-q="1" disabled>착수</button>${k === "omok" ? "" : `<button data-a="pass"><svg viewBox="0 0 24 24"><path d="M6 5v14M18 5v14M10 12h4"/></svg>${k === "janggi" ? "한 수 쉼" : "통과"}</button>`}<button data-a="look"><svg viewBox="0 0 24 24"><path d="M5 4h11l3 3v13H5zM8 10h8M8 14h8"/></svg>복기</button><button data-a="resign"><svg viewBox="0 0 24 24"><path d="M6 21V4h11l-3 4 3 4H6"/></svg>기권</button></footer>`, {
       quit: async () => {
@@ -3706,21 +3860,34 @@
         bd.flip = t === 2;
         draw();
       }
-      if (!two && t !== me) return void brain(t);
+      if (!two && t !== me) return void (s.coach ? advise().then(() => brain(t)) : brain(t));
       if (g.j && !g.j.legalMoves().length) toast("움직일 수 있는 기물이 없습니다. 한 수 쉬어 주세요.");
       ui();
     }
+    async function advise() {
+      const n2 = s.moves.length - 1, m = s.moves[n2], box = $(".coach p", el), id = tok;
+      if (n2 < 0 || !box || m === PASS) return;
+      box.textContent = "두신 수를 살펴보고 있습니다.";
+      const r = await ai(set, s.moves.slice(0, n2), { level: 1, ms: 450, seed: 7, style: "", exact: true });
+      if (id !== tok || over || !el.isConnected) return;
+      const i = r.cands.findIndex((c2) => c2.move === m), b = r.cands[0];
+      if (!b) return;
+      const c = cellsOf(build(set, s.moves.slice(0, n2)));
+      box.textContent = i === 0 ? `아주 좋은 수입니다. ${b.reason}` : i > 0 ? `좋은 수입니다. ${r.cands[i].reason}` : k === "janggi" ? `괜찮습니다. 이런 수도 있었습니다. ${b.reason}` : `괜찮습니다. 다음에는 ${notation(set, c, b.move)}도 생각해 보세요. ${b.reason}`;
+    }
     async function brain(t) {
+      if (over || !el.isConnected) return;
       const id = ++tok, t0 = performance.now();
       thinking = true;
       $("#p2", el).classList.add("think");
       ui();
-      let ms = LEVEL_MS[s.level] * s.power;
+      const T = tier(s.skill ?? (s.src.t === "stage" && s.level === stage.level ? stageSkill(s.src.no) : LEVEL_SKILL[s.level]));
+      let ms = LEVEL_MS[T.level] * T.share;
       if (timed) {
         const r2 = s.left[t - 1];
         ms = Math.min(ms, Math.max(200, r2 > 0 && s.clock.main ? r2 * 30 + s.clock.byo * 500 : s.clock.byo * 550));
       }
-      const r = await ai(set, s.moves.slice(), { level: s.level, ms, seed: s.seed, style: styleOf(s.rival) });
+      const r = await ai(set, s.moves.slice(), { level: T.level, ease: T.ease, ms, seed: s.seed, style: styleOf(s.rival) });
       const w2 = 380 - (performance.now() - t0);
       if (w2 > 0) await new Promise((q) => setTimeout(q, w2));
       if (id !== tok || over) return;
@@ -3992,6 +4159,7 @@
   var petals = () => S2.cfg.fx === "high" ? `<div class="petals" aria-hidden="true">${Array.from({ length: 9 }, (_, i) => `<i style="left:${i * 37 % 100}%;animation-duration:${11 + i * 5 % 9}s;animation-delay:-${i * 2.3}s;scale:${0.6 + i % 4 * 0.18}"></i>`).join("")}</div>` : "";
   var curName = (s) => s.src.t === "stage" ? `${KN[s.setup.kind]} · ${REALMS[s.src.realm].name} ${s.src.no}탄 ${STAGES[s.src.realm][s.src.no - 1].title}` : s.src.t === "practice" ? s.src.title : `자유 대국 · ${KN[s.setup.kind]}`;
   var met = false;
+  nav.mode = () => mode();
   nav.title = () => {
     const live = S2.cur && !S2.cur.done;
     screen(
@@ -4017,10 +4185,11 @@
   function mode() {
     music(false);
     screen("art", `<div class="blur m"></div><div class="pic" style="--i:url(img/mode.webp)"><h1 class="vh">모드 선택</h1>${petals()}<button class="hot" style="left:1%;top:1%;right:84%;bottom:93%" data-a="back" aria-label="뒤로"></button>
-  <button class="hot card" style="left:5.3%;top:24.5%;right:5.3%;bottom:50.4%" data-a="story" aria-label="시나리오 모드"></button><button class="hot card" style="left:5.3%;top:51.4%;right:5.3%;bottom:21.4%" data-a="free" aria-label="자유대전 모드"></button></div>`, { back: nav.title, story: () => slots(false), free }, { back: nav.title });
+  <button class="hot card" style="left:5.3%;top:24.5%;right:5.3%;bottom:50.4%" data-a="story" aria-label="시나리오 모드"></button><button class="hot card" style="left:5.3%;top:51.4%;right:5.3%;bottom:21.4%" data-a="free" aria-label="자유대전 모드"></button><button class="lcard" data-a="learn"><span>한수배우기 모드</span></button></div>`, { back: nav.title, story: () => slots(false), free, learn: () => nav.learn() }, { back: nav.title });
   }
   nav.home = (s) => {
-    if (s.src.t === "stage") nav.map(s.src.slot, s.src.realm, s.setup.kind);
+    if (s.coach) nav.learn(s.setup.kind);
+    else if (s.src.t === "stage") nav.map(s.src.slot, s.src.realm, s.setup.kind);
     else if (s.src.t === "practice") records();
     else nav.title();
   };
@@ -4038,7 +4207,7 @@
       go: () => c && openGame(c),
       open: (i) => kinds(+i),
       new: (i) => {
-        const q = sheet(`<h2>새 여정의 난이도</h2><p>권장은 탄이 오를수록 하에서 최악까지 차례로 어려워집니다. 고정하면 모든 탄을 한 난이도로 둡니다.</p>${btn("m:-1", "권장 난이도", "red")}<div class="grid4">${LV.map((l, j) => `<button class="sm" data-a="m:${j}">${l}</button>`).join("")}</div>`, { m: (v) => {
+        const q = sheet(`<h2>새 여정의 난이도</h2><p>권장은 1탄이 가장 쉽고 한 탄마다 조금씩 어려워집니다. 고정하면 모든 탄을 한 난이도로 둡니다. 난이도는 여기서 한 번만 정합니다.</p>${btn("m:-1", "권장 난이도", "red")}<div class="grid4">${LV.map((l, j) => `<button class="sm" data-a="m:${j}">${l}</button>`).join("")}</div>`, { m: (v) => {
           q.close();
           S2.slots[+i] = newSlot(+v);
           save();
@@ -4080,7 +4249,7 @@
   nav.map = (i, r0, k, o = {}) => {
     const s = S2.slots[i], r = r0;
     if (!s) return slots(false);
-    const q = REALMS[r], list = STAGES[r].map((x) => stageOf(r, x.no, k)), P = s.tracks[k].prog[r];
+    const q = REALMS[r], list2 = STAGES[r].map((x) => stageOf(r, x.no, k)), P = s.tracks[k].prog[r];
     let open = 1;
     while (open <= 40 && P[open]) open++;
     const cur2 = Math.min(40, open);
@@ -4098,7 +4267,7 @@
         paint();
         focus(act * 10 + 1);
       },
-      go: (n2) => pick(+n2)
+      go: (n2) => pick2(+n2)
     }, { leave: () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -4110,7 +4279,7 @@
       W.style.width = h * 1.5 + "px";
     };
     const focus = (n2, sm = true) => {
-      const st = list[n2 - 1];
+      const st = list2[n2 - 1];
       sc.scrollTo({ left: W.clientWidth * st.x / 100 - sc.clientWidth / 2, top: W.clientHeight * st.y / 100 - sc.clientHeight / 2, behavior: sm && S2.cfg.fx === "high" ? "smooth" : "auto" });
       $(`.strip [data-n="${n2}"]`, el)?.scrollIntoView({ inline: "center", block: "nearest" });
     };
@@ -4133,7 +4302,7 @@
       dn = false;
     });
     function paint() {
-      const a = list.slice(act * 10, act * 10 + 10), pt = (x) => [x.x * 15, x.y * 10];
+      const a = list2.slice(act * 10, act * 10 + 10), pt = (x) => [x.x * 15, x.y * 10];
       $("#an", el).textContent = q.acts[act];
       const done = Object.keys(P).length;
       $("#as", el).textContent = `${KN[k]} ${done}/40탄 · 별 ${Object.values(P).reduce((m, x) => m + x.stars, 0)}개`;
@@ -4151,7 +4320,7 @@
         return `<button data-n="${b.no}" data-a="go:${b.no}" class="${d ? "done" : lock ? "lock" : "cur"}"><b>${b.no}</b><span>${b.title}<small>${lock ? "잠김" : b.rival + (k === "baduk" ? ` · ${b.size}줄` : "")}</small></span></button>`;
       }).join("");
     }
-    function pick(n2) {
+    function pick2(n2) {
       if (n2 > open) {
         play("error");
         return toast(`${n2 - 1}탄에서 이기면 열립니다.`);
@@ -4174,12 +4343,12 @@
         return;
       }
       play("march");
-      const L = p.getTotalLength(), t0 = performance.now(), D = S2.cfg.fx === "high" ? 1700 : 300;
+      const L = p.getTotalLength(), t0 = performance.now(), D2 = S2.cfg.fx === "high" ? 1700 : 300;
       p.classList.add("on");
       p.style.strokeDasharray = `${L}`;
       hs.hidden = false;
       const f = () => {
-        const k2 = Math.min(1, (performance.now() - t0) / D), z2 = p.getPointAtLength(L * k2);
+        const k2 = Math.min(1, (performance.now() - t0) / D2), z2 = p.getPointAtLength(L * k2);
         p.style.strokeDashoffset = String(L * (1 - k2));
         hs.style.left = z2.x / 15 + "%";
         hs.style.top = z2.y / 10 + "%";
@@ -4195,22 +4364,17 @@
     }
   };
   function briefing(i, r, n2, k) {
-    const sl = S2.slots[i].tracks[k], mode2 = S2.slots[i].mode, st = stageOf(r, n2, k), rec = mode2 < 0 ? st.level : mode2, key = `${r}-${n2}`;
-    let lv = rec, form = 0;
+    const sl = S2.slots[i].tracks[k], mode2 = S2.slots[i].mode, st = stageOf(r, n2, k), key = `${r}-${n2}`;
+    let form = 0;
     const human = (sl.tries[key] ?? 0) % 2 ? 2 : 1, d = sl.prog[r][n2];
     const mine = S2.cur && !S2.cur.done && S2.cur.src.t === "stage" && S2.cur.src.slot === i && S2.cur.src.realm === r && S2.cur.src.no === n2 && S2.cur.setup.kind === k;
     const set = () => ({ ...defaultSetup(st.game, st.size) });
     const body = () => `<div class="vsb">${flag(st.rival, "lg")}<div><small>${REALMS[r].name} ${n2}탄</small><h2>${st.title}</h2><p>상대 ${st.rival}</p></div></div>
   <p class="intro">${st.intro}</p><blockquote>“${st.line}”</blockquote>
   <dl><dt>종목</dt><dd>${KN[st.game]} · ${ruleText(set())}</dd><dt>내 차례</dt><dd>${sideName(st.game, human)} (${human === 1 ? "먼저" : "나중에"} 둠)</dd>${d ? `<dt>최고 기록</dt><dd>${stars(d.stars)} ${LV[d.level]}</dd>` : ""}</dl>
-  <h3>난이도 <small>권장 ${LV[rec]}</small></h3>${seg("lv", LV.map((l, j) => [String(j), l]), String(lv))}
   ${st.game === "janggi" ? `<h3>내 상차림</h3>${seg("fm", FORMATIONS.map((f, j) => [String(j), `${f}<small>${FORMATION_KO[j]}</small>`]), String(form))}` : ""}
   <p class="goal">★ 승리&emsp;★ 무르기 없이&emsp;★ 힌트 없이</p><div class="row">${mine ? `<button class="sm" data-a="cont">두던 판 잇기</button>` : ""}<button class="sm" data-a="help">규칙 보기</button></div>${btn("start", "출전", "red")}`;
     const q = sheet(body(), {
-      lv: (v) => {
-        lv = +v;
-        re();
-      },
       fm: (v) => {
         form = +v;
         re();
@@ -4219,7 +4383,7 @@
       cont: () => openGame(S2.cur),
       start: async () => {
         if (S2.cur && !S2.cur.done && S2.cur.moves.length > 2 && !await ask2("두던 판이 있습니다", `${curName(S2.cur)}을 그만두고 새 판을 시작할까요?`, "새로 시작", "돌아가기")) return;
-        begin(i, r, n2, k, lv, form);
+        begin(i, r, n2, k, form);
       }
     }, { cls: "paper" });
     const re = () => {
@@ -4228,12 +4392,13 @@
       b.scrollTop = t;
     };
   }
-  function begin(i, r, n2, k, lv, form, told = true) {
+  function begin(i, r, n2, k, form, told = true) {
+    const mode2 = S2.slots[i].mode, lv = mode2 < 0 ? STAGES[r][n2 - 1].level : mode2, skill = mode2 < 0 ? stageSkill(n2) : LEVEL_SKILL[mode2];
     const sl = S2.slots[i].tracks[k], st = stageOf(r, n2, k), human = (sl.tries[`${r}-${n2}`] ?? 0) % 2 ? 2 : 1, seed = Math.random() * 1e9 | 0, set = defaultSetup(st.game, st.size);
     const of = new Rng(seed).int(4);
     set.cho = human === 1 ? form : of;
     set.han = human === 2 ? form : of;
-    const s = { v: 10, id: uid(), src: { t: "stage", slot: i, realm: r, no: n2 }, setup: set, level: lv, power: lv === st.level ? st.power : 1, rival: st.rival, human, moves: [], seed, at: Date.now(), clock: { main: 0, byo: 0 }, left: [0, 0], per: [3, 3], undo: 0, hint: 0, help: true, match: null, form };
+    const s = { v: 10, id: uid(), src: { t: "stage", slot: i, realm: r, no: n2 }, setup: set, level: lv, power: 1, skill, rival: st.rival, human, moves: [], seed, at: Date.now(), clock: { main: 0, byo: 0 }, left: [0, 0], per: [3, 3], undo: 0, hint: 0, help: true, match: null, form };
     told ? entrance(st, r, () => openGame(s)) : openGame(s);
   }
   function entrance(st, r, go) {
@@ -4310,7 +4475,7 @@
   ${s.rewarded ? `<p class="gain">경험치 <b>+${XP[s.level]}</b>&emsp;엽전 <b>+${COIN[s.level]}</b></p><p class="rk">${KN[k]} ${rl.name}<span class="meter"><i style="width:${rl.pct}%"></i></span></p>` : ""}
   ${m && m.total > 1 ? `<p class="gain">${two ? "갑 대 을" : "나 대 상대"} <b>${m.win[0]} : ${m.win[1]}</b>${more ? "" : ` · ${two ? (m.win[0] > m.win[1] ? "갑" : "을") + "의 승리" : m.win[0] > m.win[1] ? "다전제 승리" : "다전제 패배"}`}</p>` : ""}
   ${st && won ? btn("next", src2.t === "stage" && src2.no === 40 ? "마지막 이야기" : "다음 길로", "red") : more ? btn("match", "다음 판", "red") : loss ? btn("turn", "승부처 복습", "red") : btn("again", "다시 두기", "red")}
-  <div class="row">${won || two || d.win === 0 ? '<button class="sm" data-a="rev">복기</button>' : ""}${st && won || loss || more ? `<button class="sm" data-a="again">${loss ? "재도전" : "다시 두기"}</button>` : ""}${loss && st ? '<button class="sm" data-a="diff">난이도 변경</button>' : ""}<button class="sm" data-a="home">${st ? "지도로" : "나가기"}</button></div>`, {
+  <div class="row">${won || two || d.win === 0 ? '<button class="sm" data-a="rev">복기</button>' : ""}${st && won || loss || more ? `<button class="sm" data-a="again">${loss ? "재도전" : "다시 두기"}</button>` : ""}<button class="sm" data-a="home">${st ? "지도로" : "나가기"}</button></div>`, {
       next: () => {
         if (src2.t !== "stage") return;
         S2.cur = null;
@@ -4326,7 +4491,7 @@
       },
       match: () => nextMatch(s),
       again: () => {
-        if (src2.t === "stage") return begin(src2.slot, src2.realm, src2.no, k, s.level, s.form ?? 0, false);
+        if (src2.t === "stage") return begin(src2.slot, src2.realm, src2.no, k, s.form ?? 0, false);
         const n2 = clone(s);
         if (n2.match) {
           n2.match.win = [0, 0];
@@ -4334,13 +4499,6 @@
         }
         n2.human = s.human ? 3 - s.human : 0;
         openGame(n2);
-      },
-      diff: () => {
-        if (src2.t === "stage") {
-          S2.cur = null;
-          nav.map(src2.slot, src2.realm, k);
-          briefing(src2.slot, src2.realm, src2.no, k);
-        }
       }
     }, { cls: "res " + (loss ? "bad" : ""), lock: true });
     void q;
@@ -4629,7 +4787,7 @@
   <h3>착수 확인</h3>${seg("confirm", [["auto", "자동"], ["on", "항상"], ["off", "안 함"]], c.confirm)}<p class="note">자동이면 휴대폰의 13·19줄 바둑과 오목에서 두 번 눌러 둡니다.</p>
   <h3>판 좌표</h3>${seg("coord", [["1", "표시"], ["0", "숨김"]], c.coord ? "1" : "0")}<h3>장기 글자</h3>${seg("hangul", [["0", "한자"], ["1", "한글"]], c.hangul ? "1" : "0")}
   <h3>저장 관리</h3><p class="note">저장은 한 수마다 자동으로 됩니다.${saver.cloud ? " " + saver.cloud : ""}</p><div class="row"><button class="sm" data-a="exp">저장 파일 내보내기</button><button class="sm" data-a="imp">저장 파일 복원</button></div><input type="file" id="fl" accept=".json,application/json" hidden><div class="row"><button class="sm" data-a="reset">처음 상태로</button></div>
-  <p class="note">풍운록 10.2 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
+  <p class="note">풍운록 10.3 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
       back: back2,
       fx: (v) => up2("fx", v),
       confirm: (v) => up2("confirm", v),
@@ -4723,11 +4881,558 @@
     };
   };
 
+  // src/lessons.ts
+  var D = (o, n2 = 9) => Array.from({ length: n2 }, (_, i) => o[i] ?? ".".repeat(n2));
+  var S3 = (t, d, x = {}) => ({ t, d, ...x });
+  var Q = (t, d, ok, no, x = {}) => ({ t, d, q: true, ok, no, ...x });
+  var OMOK = [
+    { title: "다섯을 이으면 승리", sum: "가로·세로·대각선", steps: [
+      S3("오목은 같은 색 돌 다섯 개를 먼저 한 줄로 잇는 놀이입니다. 가로, 세로, 대각선 모두 됩니다.", D({ 4: "..xxxxx.." })),
+      Q("흑돌 네 개가 이어져 있습니다. 한 수만 더 두어 다섯을 완성해 보세요.", D({ 4: ".OXXXX*.." }), "좋습니다. 다섯이 이어져 이겼습니다.", "네 돌이 놓인 줄을 따라가 보세요. 한쪽은 백이 막고 있습니다."),
+      Q("이번에는 대각선입니다. 가운데가 비어 있어도 채우면 다섯이 됩니다.", D({ 2: "..X......", 3: "...X.....", 4: "....*....", 5: ".....X...", 6: "......X.." }), "잘 보셨습니다. 사이가 빈 모양도 늘 살펴야 합니다.", "대각선으로 늘어선 네 돌 사이에 빈칸이 하나 있습니다.")
+    ] },
+    { title: "상대의 넷은 바로 막기", sum: "사 막기", steps: [
+      S3("상대 돌 네 개가 이어지면 다음 수에 집니다. 이런 모양을 사라고 부릅니다. 다른 일은 모두 미루고 막아야 합니다.", D({ 4: ".XOOOO1.." })),
+      Q("백이 세로로 네 개를 이었습니다. 막아 보세요.", D({ 0: "....X....", 1: "....O....", 2: "....O....", 3: "....O....", 4: "....O....", 5: "....*...." }), "그렇습니다. 사는 무조건 막습니다.", "백돌 네 개의 열린 끝을 찾아보세요."),
+      Q("사이가 빈 사도 똑같이 위험합니다. 어디를 막을까요?", D({ 4: "..OO*OO.." }), "정확합니다. 빈칸 하나가 승부처였습니다.", "백이 두면 다섯이 되는 칸은 하나뿐입니다.")
+    ] },
+    { title: "막을 수 없는 열린 사", sum: "양쪽이 열린 넷", steps: [
+      S3("양쪽 끝이 모두 빈 네 돌을 열린 사라고 합니다. 한쪽을 막아도 다른 쪽에 두면 다섯이 되니 막을 수 없습니다.", D({ 4: "..1xxxx2." })),
+      Q("흑돌 셋이 양쪽으로 열려 있습니다. 열린 사를 만들어 보세요.", D({ 4: "..*XXX*.." }), "훌륭합니다. 이제 백은 막을 방법이 없습니다.", "세 돌 바로 옆에 붙여 네 개를 이어 보세요.")
+    ] },
+    { title: "공격의 시작, 열린 삼", sum: "양쪽이 열린 셋", steps: [
+      S3("양쪽이 빈 세 돌은 열린 삼입니다. 그냥 두면 열린 사가 되기 때문에 상대는 바로 막아야 합니다. 즉, 내가 주도권을 쥡니다.", D({ 4: "...xxx..." })),
+      Q("두 돌을 열린 삼으로 키워 보세요. 바로 붙여도 되고 한 칸 띄워도 됩니다.", D({ 4: ".**XX**.." }), "좋습니다. 상대가 막지 않으면 열린 사가 됩니다.", "같은 줄에서 두 돌 가까이에 두어 보세요.")
+    ] },
+    { title: "열린 삼 막기", sum: "양 끝 가운데 하나", steps: [
+      S3("상대가 열린 삼을 만들면 늦기 전에 막습니다. 세 돌의 바로 옆, 양 끝 가운데 한 곳이 기본입니다.", D({ 4: "..1OOO2.." })),
+      Q("백이 열린 삼을 만들었습니다. 막아 보세요.", D({ 4: "..*OOO*.." }), "잘 막았습니다. 내 돌과 이어지는 쪽을 고르면 더 좋습니다.", "세 돌의 바로 옆을 막아야 열린 사를 피할 수 있습니다."),
+      Q("대각선에서도 놓치면 안 됩니다. 막을 자리를 찾아보세요.", D({ 2: "..*......", 3: "...O.....", 4: "....O....", 5: ".....O...", 6: "......*.." }), "대각선까지 살피셨군요. 훌륭합니다.", "대각선으로 이어진 세 돌의 끝을 보세요.")
+    ] },
+    { title: "띄어진 삼 알아보기", sum: "숨은 열린 삼", steps: [
+      S3("사이가 한 칸 빈 세 돌도 열린 삼입니다. 빈칸을 채우면 바로 열린 사가 됩니다. 눈에 잘 띄지 않아 더 무섭습니다.", D({ 4: "..oo1o..." })),
+      Q("백의 띄어진 삼을 막아 보세요. 가운데 빈칸이 가장 확실합니다.", D({ 4: ".*OO*O*.." }), "좋습니다. 가운데를 막으면 백 모양이 둘로 나뉩니다.", "백돌 셋이 있는 줄에서 빈칸과 양 끝을 살펴보세요.")
+    ] },
+    { title: "사로 상대를 움직이기", sum: "선수 잡기", steps: [
+      S3("한쪽이 막힌 넷을 만들면 상대는 반드시 막아야 합니다. 이렇게 상대의 응수를 강제하는 수를 선수라고 합니다.", D({ 4: ".Oxxxx1.." })),
+      Q("한쪽이 막힌 세 돌이 있습니다. 사를 만들어 백이 막게 해 보세요.", D({ 4: ".OXXX**.." }), "맞습니다. 백은 막을 수밖에 없고, 다음 차례는 다시 내 것입니다.", "같은 줄에 한 개를 더해 네 개를 만들어 보세요.")
+    ] },
+    { title: "두 길을 여는 삼삼", sum: "열린 삼 두 개", steps: [
+      S3("한 수로 열린 삼 두 개를 만드는 것이 삼삼입니다. 상대는 한 번에 한쪽만 막을 수 있습니다.", D({ 3: "....x....", 4: "...x1x...", 5: "....x...." })),
+      Q("가로 둘과 세로 둘이 만나는 자리를 찾아보세요.", D({ 4: "..XX*....", 5: "....X....", 6: "....X...." }), "훌륭합니다. 가로와 세로가 동시에 열린 삼이 되었습니다.", "가로줄과 세로줄을 이어 보세요. 두 줄이 만나는 곳입니다.")
+    ] },
+    { title: "가장 강한 공격, 사삼", sum: "사와 열린 삼", steps: [
+      S3("사와 열린 삼을 한 번에 만드는 수입니다. 상대가 사를 막는 동안 나는 열린 사를 만듭니다. 실전에서 가장 많이 이기는 방법입니다.", D({ 4: "Oxxx1....", 5: "....x....", 6: "....x...." })),
+      Q("사삼이 되는 자리에 두어 보세요.", D({ 2: "....X....", 3: "....X....", 4: "....*XXXO" }), "완벽합니다. 사를 막아도 세로가 남습니다.", "막힌 세 돌을 넷으로 만들면서 세로 두 돌과도 이어지는 곳입니다.")
+    ] },
+    { title: "한 번에 두 개의 사", sum: "사사", steps: [
+      S3("사를 동시에 두 개 만들면 상대는 하나밖에 막지 못합니다. 다음 수에 바로 이깁니다.", D({ 0: "....O....", 1: "....x....", 2: "....x....", 3: "....x....", 4: "Oxxx1...." })),
+      Q("두 개의 사가 만나는 자리를 찾아보세요.", D({ 1: ".O.......", 2: "..X......", 3: "...X.....", 4: "....X....", 5: ".....*XXX" }), "정확합니다. 대각선과 가로가 동시에 네 개가 되었습니다.", "대각선 세 돌과 가로 세 돌이 만나는 곳을 보세요.")
+    ] },
+    { title: "상대의 겹수 미리 막기", sum: "급소 빼앗기", steps: [
+      S3("상대가 겹수를 만들고 나면 이미 늦습니다. 두 줄이 만나는 급소를 내가 먼저 차지하는 것이 가장 좋은 수비입니다.", D({ 3: "....o....", 4: "..oo1....", 5: "....o...." })),
+      Q("백이 삼삼을 노리고 있습니다. 급소를 먼저 차지하세요.", D({ 3: ".....O...", 4: ".....O...", 5: "...OO*..." }), "좋습니다. 상대가 두고 싶은 곳이 내가 둘 곳입니다.", "백의 가로줄과 세로줄이 만나는 자리를 찾아보세요.")
+    ] },
+    { title: "이어지는 공격", sum: "사로 몰고 삼으로 끝내기", steps: [
+      S3("사를 둘 때마다 상대는 막기 바쁩니다. 그동안 내 돌이 다른 줄에서도 늘어나게 두는 것이 연속 공격입니다.", D({ 4: "OXXX.1...", 5: ".....X...", 6: ".....X..." })),
+      Q("사를 만들면서 세로줄도 함께 늘어나는 자리는 어디일까요?", D({ 4: "OXXX.*...", 5: ".....X...", 6: ".....X..." }), "백은 가운데를 막을 수밖에 없습니다. 이제 세로를 보세요.", "가로로 사가 되면서 세로 두 돌과 이어지는 자리입니다.", { seq: [[4, 4]] }),
+      Q("백이 막았습니다. 세로로 열린 사를 만들어 끝내세요.", D({ 3: ".....*...", 4: "OXXXOX...", 5: ".....X...", 6: ".....X...", 7: ".....*..." }), "멋진 연속 공격입니다. 이제 막을 수 없습니다.", "세로 세 돌의 위나 아래에 붙여 보세요.")
+    ] },
+    { title: "첫 수와 두 번째 수", sum: "중앙의 힘", steps: [
+      S3("빈 판의 중앙은 네 방향 모두로 뻗을 수 있습니다. 그래서 흑의 첫 수는 중앙이 가장 좋습니다.", D({})),
+      Q("가장 좋은 첫 수를 두어 보세요.", D({ 4: "....*...." }), "그렇습니다. 중앙에서 시작하면 모든 방향이 열립니다.", "판의 한가운데를 찾아보세요."),
+      Q("상대가 중앙을 먼저 차지했다면 바로 곁에 붙여 뻗어 나가지 못하게 합니다.", D({ 3: "...***...", 4: "...*O*...", 5: "...***..." }), "좋습니다. 멀리 떨어지면 상대가 마음대로 모양을 만듭니다.", "가운데 백돌의 바로 옆이나 대각선에 두어 보세요.")
+    ] },
+    { title: "여섯은 승리가 아니다", sum: "장목", steps: [
+      S3("시나리오 모드에서는 정확히 다섯이어야 이깁니다. 가운데를 채워 여섯이 되면 승리가 아닙니다.", D({ 4: ".xxx1xx.." })),
+      Q("정확히 다섯이 되는 자리를 골라 보세요.", D({ 2: ".XXX.XX..", 6: ".OXXXX*.." }), "잘 가려냈습니다. 위쪽은 여섯이 되는 함정이었습니다.", "위쪽 줄은 채우면 여섯입니다. 다른 줄을 세어 보세요.")
+    ] },
+    { title: "렌주의 금수", sum: "흑이 둘 수 없는 자리", steps: [
+      S3("자유대전의 렌주 규칙에서는 먼저 두는 흑이 유리해서 제한을 둡니다. 흑은 삼삼, 사사, 여섯 이상을 둘 수 없습니다.", D({ 3: "....X....", 4: "...X1X...", 5: "....X...." })),
+      Q("렌주 규칙에서 흑이 둘 수 없는 금수 자리를 찾아 눌러 보세요.", D({ 2: "..X......", 3: "...X.....", 4: "....*....", 5: "....X....", 6: "....X...." }), "맞습니다. 여기는 삼삼이라 금수입니다. 사삼은 금수가 아닙니다.", "열린 삼이 두 개 생기는 자리를 찾아보세요.")
+    ] },
+    { title: "종합 문제", sum: "배운 것을 한 번에", steps: [
+      Q("나도 넷, 상대도 넷입니다. 내 차례라면 어디에 둘까요?", D({ 2: ".OXXXX*..", 6: "..OOOO..." }), "이기는 수가 막는 수보다 먼저입니다.", "막기 전에 내가 바로 이기는 수가 있는지 보세요."),
+      Q("대각선과 가로를 함께 보세요. 이기는 공격이 숨어 있습니다.", D({ 0: "O........", 1: ".X.......", 2: "..X......", 3: "...X.....", 4: "....*XX.." }), "사삼입니다. 이제 실전에서도 찾을 수 있습니다.", "대각선 세 돌을 넷으로 만드는 자리를 보세요."),
+      S3("오목 강의를 마쳤습니다. 순서를 기억하세요. 내가 이기는 수, 상대의 넷 막기, 내 열린 사, 상대의 삼 막기, 그리고 겹수입니다.", D({ 3: "...X.....", 4: "...OX....", 5: "....O...." }))
+    ] }
+  ];
+  var BADUK = [
+    { title: "돌과 활로", sum: "돌이 숨 쉬는 길", steps: [
+      S3("바둑돌은 줄이 만나는 점에 놓습니다. 돌과 선으로 이어진 빈 점을 활로라고 합니다. 가운데 돌은 활로가 네 개입니다.", D({ 3: "....1....", 4: "...2x3...", 5: "....4...." })),
+      S3("변에 놓인 돌은 활로가 셋, 귀에 놓인 돌은 둘뿐입니다. 그래서 가장자리 돌은 더 쉽게 잡힙니다.", D({ 0: "x1..1x2..", 1: "2....3..." })),
+      Q("활로가 모두 막힌 돌은 판에서 들어냅니다. 백돌의 마지막 활로에 두어 따내 보세요.", D({ 3: "....X....", 4: "...XO*...", 5: "....X...." }), "첫 돌을 따냈습니다.", "백돌 둘레에 비어 있는 점이 하나 있습니다.")
+    ] },
+    { title: "귀와 변에서 따내기", sum: "적은 돌로 잡기", steps: [
+      Q("귀의 돌은 두 개만 있으면 잡을 수 있습니다.", D({ 0: "OX.......", 1: "*........" }), "귀는 활로가 둘뿐이라 이렇게 쉽게 잡힙니다.", "귀에 있는 백돌의 남은 활로를 찾아보세요."),
+      Q("변의 돌은 세 개로 잡습니다.", D({ 0: "...XOX...", 1: "....*...." }), "잘하셨습니다. 그래서 초반에는 첫째 줄에 두지 않습니다.", "백돌 아래쪽을 보세요.")
+    ] },
+    { title: "여러 돌 한꺼번에", sum: "이어진 돌은 한 몸", steps: [
+      S3("선으로 이어진 돌들은 활로를 함께 씁니다. 잡힐 때도 모두 함께 잡힙니다.", D({ 3: "...12....", 4: "..3oo4...", 5: "...56...." })),
+      Q("백돌 두 개를 한꺼번에 따내 보세요.", D({ 3: "...XX....", 4: "..XOOX...", 5: "...X*...." }), "두 개를 한 번에 따냈습니다.", "두 백돌이 함께 쓰는 마지막 활로를 찾아보세요.")
+    ] },
+    { title: "단수", sum: "다음에 잡겠다는 위협", steps: [
+      S3("활로가 하나만 남은 상태를 단수라고 합니다. 다음 수에 따내겠다는 위협입니다.", D({ 3: "....X....", 4: "...Xo1...", 5: "....X...." })),
+      Q("백돌의 활로가 두 개입니다. 하나를 막아 단수로 만들어 보세요.", D({ 3: "....X....", 4: "...XO*...", 5: "....*...." }), "단수입니다. 백은 달아나거나 포기해야 합니다.", "백돌 바로 옆의 빈 점에 두어야 합니다.")
+    ] },
+    { title: "단수에서 달아나기", sum: "활로 늘리기", steps: [
+      S3("내 돌이 단수에 몰리면 먼저 달아날 수 있는지 봅니다. 늘어서 활로가 셋이 되면 안전합니다.", D({ 3: "....O....", 4: "...OxO...", 5: "....1...." })),
+      Q("단수에 몰린 흑돌을 살려 보세요.", D({ 3: "...O.....", 4: "..OXO....", 5: "...*....." }), "활로가 셋으로 늘었습니다.", "남은 활로 쪽으로 돌을 늘려 보세요.")
+    ] },
+    { title: "돌 잇기", sum: "끊기기 전에 연결", steps: [
+      S3("이어진 돌은 강하고 끊어진 돌은 약합니다. 상대가 끊을 수 있는 자리를 미리 이으면 든든합니다.", D({ 3: "...XX.X..", 4: "..XOO1X.." })),
+      Q("흑돌이 둘로 나뉘려 합니다. 이어 보세요.", D({ 3: "....O....", 4: "..XX*XX..", 5: "....O...." }), "한 몸이 되어 단단해졌습니다.", "양쪽 흑돌 사이를 채워 보세요.")
+    ] },
+    { title: "상대 돌 끊기", sum: "둘로 나누어 공격", steps: [
+      S3("상대 돌을 끊으면 두 무리를 따로 돌봐야 하니 약해집니다. 끊을 자리는 늘 눈여겨봅니다.", D({ 3: "....X....", 4: "..OO1OO..", 5: "....X...." })),
+      Q("백돌을 둘로 끊어 보세요.", D({ 2: "...OX....", 3: "...O.....", 4: "..X*X....", 5: "...O.....", 6: "...O....." }), "백이 위아래로 나뉘었습니다.", "백돌 사이에 들어가되 내 돌과 이어지는 자리입니다.")
+    ] },
+    { title: "둘 수 없는 자리", sum: "자살수와 예외", steps: [
+      S3("두는 순간 활로가 하나도 없는 자리에는 둘 수 없습니다. 이것을 자살수라고 합니다.", D({ 3: "....O....", 4: "...O1O...", 5: "....O...." })),
+      Q("하지만 두는 순간 상대 돌을 따낼 수 있으면 둘 수 있습니다. 귀에 두어 보세요.", D({ 0: "*OX......", 1: "OX......." }), "백돌을 따내면서 활로가 생겼습니다.", "귀의 빈 점에 두면 백돌 하나의 활로가 없어집니다.")
+    ] },
+    { title: "패", sum: "되풀이를 막는 규칙", steps: [
+      Q("서로 한 점을 계속 따낼 수 있는 모양을 패라고 합니다. 먼저 백 한 점을 따내 보세요.", D({ 3: "...XO....", 4: "..XO*O...", 5: "...XO...." }), "따냈습니다. 백은 바로 되따낼 수 없습니다.", "단수에 몰린 백돌의 마지막 활로입니다."),
+      S3("규칙상 백은 다른 곳에 한 번 둔 뒤에야 되따낼 수 있습니다. 그때 두는 위협을 패감이라고 합니다.", D({ 3: "...XO....", 4: "..X1xO...", 5: "...XO....", 7: "......2.." })),
+      Q("백이 다른 곳에 두었습니다. 패를 이어 싸움을 끝내세요.", D({ 3: "...XO....", 4: "..X*XO...", 5: "...XO....", 7: "......O.." }), "이으면 더는 따일 걱정이 없습니다.", "따낸 자리를 채워 이어 보세요.")
+    ] },
+    { title: "두 눈으로 살기", sum: "절대 잡히지 않는 모양", steps: [
+      S3("돌로 둘러싼 빈 점을 눈이라고 합니다. 떨어진 눈이 두 개면 상대가 두 곳을 동시에 막을 수 없어 절대 잡히지 않습니다.", D({ 0: "1x2xO....", 1: "xxxxO....", 2: "OOOOO...." })),
+      Q("빈 점 세 개가 나란히 있습니다. 어디에 두면 눈이 두 개가 될까요?", D({ 0: ".*.XO....", 1: "XXXXO....", 2: "OOOOO...." }), "가운데에 두어 눈이 둘로 나뉘었습니다. 완전히 살았습니다.", "양쪽에 눈이 하나씩 남도록 나누어 보세요.")
+    ] },
+    { title: "급소에 치중하기", sum: "두 눈을 막아 잡기", steps: [
+      S3("내가 두어 살 수 있는 자리는 상대가 두면 죽는 자리입니다. 이런 곳을 급소라고 합니다.", D({ 0: ".1.OX....", 1: "OOOOX....", 2: "XXXXX...." })),
+      Q("백이 두 눈을 내지 못하게 급소에 두어 보세요.", D({ 0: "....XO.*.", 1: "....XOOOO", 2: "....XXXXX" }), "급소입니다. 백은 이제 눈을 두 개 만들 수 없습니다.", "세 점의 한가운데가 급소입니다.")
+    ] },
+    { title: "축으로 몰기", sum: "계단처럼 이어지는 단수", steps: [
+      S3("달아나는 돌을 계속 단수로 몰아 잡는 것을 축이라고 합니다. 계단 모양으로 이어집니다.", D({ 1: "..XX.....", 2: ".Xo......" })),
+      Q("어느 쪽에서 단수쳐야 축이 될까요?", D({ 1: "..XX.....", 2: ".XO......", 3: "..*......" }), "맞습니다. 백이 달아나도 계속 단수에 걸립니다.", "그쪽에서 몰면 백의 활로가 셋으로 늘어납니다. 반대쪽을 생각해 보세요.", { seq: [[3, 2], [4, 2], [3, 3], [3, 4], [4, 3], [5, 3], [4, 4], [4, 5], [5, 4], [6, 4]] }),
+      S3("다만 달아나는 길에 상대 돌이 있으면 축이 되지 않습니다. 이 돌을 축머리라고 합니다. 몰기 전에 꼭 확인하세요.", D({ 1: "..XX.....", 2: ".XO......", 6: "......o.." }))
+    ] },
+    { title: "장문으로 가두기", sum: "그물 씌우기", steps: [
+      S3("직접 단수치지 않고 한 발 떨어져 그물처럼 가두는 방법이 장문입니다. 축머리가 있을 때 특히 좋습니다.", D({ 3: "....XX...", 4: "...Xo....", 5: "...X.1..." })),
+      Q("가운데 백돌이 나갈 길을 모두 막는 자리에 씌워 보세요.", D({ 3: "....XX...", 4: "...XO....", 5: "...X.*..." }), "그물에 걸렸습니다. 어느 쪽으로 나가도 잡힙니다.", "바로 붙이지 말고 대각선으로 한 칸 떨어져 씌워 보세요.")
+    ] },
+    { title: "양단수", sum: "두 곳을 한 번에", steps: [
+      S3("한 수로 두 무리를 동시에 단수치는 것을 양단수라고 합니다. 상대는 한쪽만 살릴 수 있습니다.", D({ 4: "..Xo1....", 5: "...XoX..." })),
+      Q("양단수가 되는 자리를 찾아보세요.", D({ 2: "...XOX...", 3: "..XO*...." }), "위와 왼쪽 백돌이 모두 단수입니다.", "두 백돌에 함께 닿는 빈 점을 찾아보세요.")
+    ] },
+    { title: "환격", sum: "하나를 주고 여럿을 잡기", steps: [
+      S3("일부러 한 점을 내주고, 상대가 따낸 뒤 더 많이 되따내는 기술을 환격이라고 합니다.", D({ 0: ".Xo2XX...", 1: ".Xo1OX...", 2: "..XOO...." })),
+      Q("한 점을 던져 넣어 환격을 만들어 보세요.", D({ 0: ".XO.XX...", 1: ".XO*OX...", 2: "..XOO...." }), "백이 한 점을 따냈지만 곧바로 세 점을 되따냈습니다.", "백돌 세 무리에 둘러싸인 좁은 자리에 과감히 던져 보세요.", { seq: [[3, 0], [3, 1]] })
+    ] },
+    { title: "귀, 변, 중앙의 순서", sum: "포석의 기본", steps: [
+      S3("같은 집을 지어도 귀에서는 돌이 적게 듭니다. 그래서 귀를 먼저, 다음에 변, 마지막에 중앙을 둡니다.", D({ 2: "..1.......1..", 6: "..2.......2..", 10: "..1.......1.." }, 13)),
+      Q("빈 판입니다. 첫 수를 귀에 두어 보세요.", D({ 2: "..**.....**..", 3: "..**.....**..", 9: "..**.....**..", 10: "..**.....**.." }, 13), "좋은 시작입니다. 셋째 줄과 넷째 줄이 집과 세력의 균형이 좋습니다.", "네 귀퉁이에서 셋째 줄이나 넷째 줄을 찾아보세요."),
+      Q("두 귀를 차지했습니다. 비어 있는 귀가 아직 남아 있네요.", D({ 2: ".............", 3: "...X.....X...", 9: "...O.....**..", 10: ".........**.." }, 13), "빈 귀가 있으면 그곳이 가장 큽니다.", "아직 돌이 없는 귀를 찾아보세요.")
+    ] },
+    { title: "빅", sum: "서로 잡지 못하는 모양", steps: [
+      S3("서로 먼저 잡으러 가면 자기가 잡히는 모양을 빅이라고 합니다. 이럴 때는 둘 다 산 것으로 보고 그대로 둡니다.", [".OX1OX...", ".OX2OX...", ".OXXOX...", ".OOOXX...", "...OX....", "...OX....", "...OX....", "...OX....", "...OX...."]),
+      S3("눈 모양이 부족해도 빅이 되면 살아 있습니다. 조급하게 들어가지 않는 것도 실력입니다.", [".Ox.oX...", ".Ox.oX...", ".OxxoX...", ".OOOXX...", "...OX....", "...OX....", "...OX....", "...OX....", "...OX...."])
+    ] },
+    { title: "끝내기와 계가", sum: "집 세기", steps: [
+      Q("집의 경계에 틈이 있으면 상대가 들어옵니다. 틈을 막아 내 집을 완성하세요.", ["...XO....", "...XO....", "...XO....", "...XO....", "...*O....", "...XO....", "...XO....", "...XO....", "...XO...."], "경계가 완성되었습니다.", "흑돌 줄에서 빠진 곳을 찾아보세요."),
+      S3("더 둘 곳이 없으면 서로 통과하고 집을 셉니다. 중국식은 내 돌과 내가 둘러싼 빈 점을 더합니다. 백은 나중에 둔 대가로 덤을 받습니다.", ["...XO....", "...XO....", "...XO....", "...XO....", "...XO....", "...XO....", "...XO....", "...XO....", "...XO...."], { own: true })
+    ] },
+    { title: "종합 문제", sum: "배운 것을 한 번에", steps: [
+      Q("내 돌이 단수입니다. 달아나는 것보다 더 좋은 수가 있습니다.", D({ 3: "...XO....", 4: "..XOXO...", 5: "...*....." }), "위협하던 돌을 따내니 저절로 살았습니다.", "나를 공격하는 백돌 가운데 단수인 돌이 있습니다."),
+      Q("백을 잡는 급소를 찾아보세요.", D({ 6: "....XXXXX", 7: "....XOOOO", 8: "....XO.*." }), "배운 그대로 급소에 두었습니다.", "빈 점 세 개의 한가운데를 보세요."),
+      S3("바둑 강의를 마쳤습니다. 둘 때마다 세 가지를 살피세요. 내 돌이 위험한가, 상대 돌을 잡을 수 있는가, 가장 넓은 곳은 어디인가.", D({ 2: "..X...O..", 6: "..O...X.." }))
+    ] }
+  ];
+  var JANGGI = [
+    { title: "장기판과 궁", sum: "목표는 상대의 궁", steps: [
+      S3("장기는 상대의 궁을 잡으면 이깁니다. 아래쪽 초록 글자가 초, 위쪽 붉은 글자가 한입니다. 초가 먼저 둡니다.", "INIT"),
+      S3("양쪽에 대각선이 그려진 아홉 점을 궁성이라고 합니다. 궁과 사는 이 안에서만 움직입니다.", "궁84 사93 사95|궁14 사03 사05"),
+      Q("궁을 눌러 고른 뒤 붉은 점으로 한 칸 옮겨 보세요.", "궁94|궁14", "궁은 궁성 안에서 선을 따라 한 칸씩 움직입니다.", "궁을 먼저 누르고 붉은 점을 누르세요.", { goal: "tour:93" })
+    ] },
+    { title: "졸과 병", sum: "앞과 옆으로 한 칸", steps: [
+      S3("초의 졸과 한의 병은 앞이나 옆으로 한 칸씩 갑니다. 뒤로는 갈 수 없으니 신중히 나아갑니다.", "궁84 졸64|궁14 병34"),
+      Q("졸로 표시된 곳을 모두 지나가 보세요.", "궁84 졸64|궁13", "앞과 옆으로만 움직이는 느낌을 익히셨습니다.", "졸은 뒤로 갈 수 없습니다. 다시 놓기를 눌러 처음부터 해 보세요.", { goal: "tour:54,55,45" })
+    ] },
+    { title: "차", sum: "가장 강한 기물", steps: [
+      S3("차는 가로와 세로로 막히지 않는 한 얼마든지 갑니다. 점수도 십삼 점으로 가장 높습니다.", "궁84 차54|궁13"),
+      Q("차로 두 곳을 차례로 지나가 보세요.", "궁84 차90|궁13", "시원하게 뻗는 기물이 차입니다.", "가로와 세로로 곧게 움직여 보세요.", { goal: "tour:40,47" }),
+      Q("차로 한의 마를 잡아 보세요.", "궁84 차67 졸64|궁13 마27 병37", "", "", { goal: "skip" })
+    ] },
+    { title: "포", sum: "하나를 넘어서 간다", steps: [
+      S3("포는 다른 기물 하나를 넘어야만 움직입니다. 넘는 기물을 다리라고 합니다. 포는 포를 넘을 수도, 잡을 수도 없습니다.", "궁84 포71 졸61|궁13"),
+      Q("졸을 다리로 삼아 표시된 곳으로 넘어가 보세요.", "궁84 포71 졸61|궁13", "다리를 넘어 멀리 날아갔습니다.", "포를 누르면 갈 수 있는 곳이 보입니다.", { goal: "tour:41" }),
+      Q("포로 한의 마를 잡아 보세요.", "궁84 포71 졸51|궁13 마21", "다리 하나를 넘어 정확히 잡았습니다.", "졸을 넘어 위쪽 마를 노려 보세요.", { goal: "cap:21" })
+    ] },
+    { title: "마와 멱", sum: "직진 한 칸, 대각선 한 칸", steps: [
+      S3("마는 앞이나 옆으로 한 칸 간 뒤 대각선으로 한 칸 더 갑니다. 첫 칸에 기물이 있으면 길이 막힙니다. 이것을 멱이라고 합니다.", "궁84 마54 졸44|궁13"),
+      Q("마로 두 곳을 차례로 지나가 보세요.", "궁84 마92|궁13", "마의 걸음을 익히셨습니다.", "한 칸 곧게, 이어서 대각선으로 한 칸입니다.", { goal: "tour:73,54" }),
+      Q("앞이 졸에 막혀 있습니다. 옆길로 돌아 표시된 곳에 가 보세요.", "궁84 마64 졸54|궁13", "멱을 피해 잘 돌아갔습니다.", "옆으로 한 칸 나가는 길을 찾아보세요.", { goal: "tour:56,35" })
+    ] },
+    { title: "상", sum: "더 멀리 뛰는 대각선", steps: [
+      S3("상은 한 칸 곧게 간 뒤 대각선으로 두 칸 갑니다. 지나가는 길에 기물이 하나라도 있으면 갈 수 없습니다.", "궁84 상64|궁13"),
+      Q("상으로 두 곳을 차례로 지나가 보세요.", "궁84 상91|궁13", "멀리서 찌르는 상의 걸음입니다.", "한 칸 곧게, 이어서 대각선 두 칸입니다.", { goal: "tour:63,35" })
+    ] },
+    { title: "사", sum: "궁을 지키는 호위", steps: [
+      S3("사는 궁과 똑같이 궁성 안에서 한 칸씩 움직입니다. 두 사가 궁 곁에 있으면 수비가 든든합니다.", "궁94 사84 사95|궁13"),
+      Q("사로 두 곳을 지나가 보세요. 대각선은 선이 그려진 곳에서만 갈 수 있습니다.", "궁94 사93|궁13", "궁성의 대각선 길을 배웠습니다.", "궁성 한가운데를 거쳐 가 보세요.", { goal: "tour:84,75" })
+    ] },
+    { title: "궁성의 대각선", sum: "차와 졸도 비스듬히", steps: [
+      S3("궁성 안에서는 차와 포, 졸도 대각선을 따라 움직일 수 있습니다. 수비가 놓치기 쉬운 길입니다.", "궁84 차23|궁04 사05"),
+      Q("차로 궁성의 대각선을 타고 사를 잡아 보세요.", "궁84 차23 마24|궁04 사05", "궁성 안의 차는 더 무섭습니다. 뒤에서 마가 지키고 있어 되잡히지도 않습니다.", "왼쪽 아래에서 오른쪽 위로 이어진 선을 보세요.", { goal: "cap:05:23" }),
+      Q("졸도 대각선으로 들어갈 수 있습니다. 가운데 사를 잡아 보세요.", "궁84 졸25 차55|궁03 사14", "졸이 궁성에 들어가면 큰 힘이 됩니다.", "졸에서 궁성 한가운데로 이어진 대각선을 보세요.", { goal: "cap:14" })
+    ] },
+    { title: "장군 부르기", sum: "궁을 겨누는 수", steps: [
+      S3("다음 수에 상대 궁을 잡을 수 있게 겨누는 것을 장군이라고 합니다. 상대는 반드시 막아야 합니다.", "궁94 차54|궁14"),
+      Q("차를 움직여 장군을 불러 보세요.", "궁93 차50|궁14", "장군입니다. 상대는 다른 일을 할 수 없습니다.", "차가 한의 궁과 같은 줄에 서게 해 보세요.", { goal: "check" }),
+      Q("마로도 장군을 부를 수 있습니다.", "궁93 마54|궁14", "마의 장군은 사이를 막기 어려워 까다롭습니다.", "마가 다음에 궁 자리로 뛸 수 있는 곳을 찾아보세요.", { goal: "check" })
+    ] },
+    { title: "멍군, 장군 피하기", sum: "잡기, 막기, 피하기", steps: [
+      S3("장군을 받으면 세 가지 방법이 있습니다. 부른 기물을 잡거나, 사이를 막거나, 궁이 피하는 것입니다.", "궁84 차50 사93|궁13 차34"),
+      Q("장군을 부른 차를 잡아 보세요.", "궁84 차30|궁13 차34", "공격한 기물을 잡는 것이 가장 좋은 멍군입니다.", "내 차와 한의 차가 같은 줄에 있습니다.", { goal: "cap:34" }),
+      Q("잡을 수 없다면 사이를 막아 보세요.", "궁84 차50|궁13 차34", "궁 앞을 막아 냈습니다.", "한의 차와 내 궁 사이에 내 기물을 넣어 보세요.", { goal: "block" }),
+      Q("막을 기물도 없습니다. 궁을 안전한 곳으로 피하세요.", "궁84|궁13 차34", "안전한 줄로 피했습니다.", "차가 겨누지 않는 줄로 궁을 옮겨 보세요.", { goal: "king" })
+    ] },
+    { title: "외통으로 끝내기", sum: "피할 곳 없는 장군", steps: [
+      S3("장군을 피할 방법이 하나도 없으면 외통입니다. 대국이 끝납니다.", "궁93 차00 차18|궁04"),
+      Q("차 두 대로 외통을 만들어 보세요. 하나는 이미 둘째 줄을 지키고 있습니다.", "궁93 차50 차18|궁04", "외통입니다. 궁이 갈 곳이 없습니다.", "다른 차를 맨 윗줄로 보내 보세요.", { goal: "mate" }),
+      Q("졸과 차가 힘을 합칩니다. 졸로 외통을 만들어 보세요.", "궁93 졸24 차54|궁04", "뒤에 차가 지키고 있어 궁이 졸을 잡을 수 없습니다.", "졸을 궁 바로 앞으로 밀어 넣어 보세요.", { goal: "mate" })
+    ] },
+    { title: "기물의 값", sum: "이득 보는 교환", steps: [
+      S3("차 십삼, 포 칠, 마 오, 상 삼, 사 삼, 졸과 병은 이 점입니다. 비싼 기물을 싼 기물과 바꾸면 손해입니다.", "궁84 차74 포64 마54 상44 사93 졸34|궁13"),
+      Q("차로 잡을 수 있는 기물이 둘입니다. 더 값진 것을 공짜로 잡아 보세요.", "궁84 차55|궁13 마51 상25", "마는 오 점, 상은 삼 점입니다.", "두 기물의 점수를 비교해 보세요.", { goal: "cap:51" }),
+      Q("지켜지는 기물을 잡으면 내 차를 잃습니다. 안전하게 잡을 수 있는 쪽을 고르세요.", "궁84 차55|궁13 마51 차01 상25", "잡은 뒤 되잡히지 않는지 보는 습관이 중요합니다.", "마 뒤에는 한의 차가 지키고 있습니다.", { goal: "cap:25" })
+    ] },
+    { title: "양걸이", sum: "한 수로 두 개를 노리기", steps: [
+      S3("한 기물로 두 곳을 동시에 겨누는 것을 양걸이라고 합니다. 특히 장군을 부르며 차를 노리면 큰 이득입니다.", "궁93 마35|궁14 차27"),
+      Q("마를 움직여 궁과 차를 함께 겨누어 보세요.", "궁93 마54|궁14 차27", "궁을 피하면 차를 잡습니다.", "궁에 장군이 되면서 차도 잡을 수 있는 자리입니다.", { goal: "fork" })
+    ] },
+    { title: "포 다리 놓기", sum: "숨은 장군", steps: [
+      S3("포와 궁 사이에 기물이 하나 들어가면 바로 포 장군이 됩니다. 다리를 놓는 순간 공격이 시작됩니다.", "궁93 포74 마54|궁14"),
+      Q("마를 움직여 포의 다리를 놓고 장군을 불러 보세요.", "궁93 포74 마62|궁14", "마가 다리가 되어 포가 궁을 겨눕니다.", "포와 궁이 있는 세로줄에 마를 넣어 보세요.", { goal: "check" })
+    ] },
+    { title: "첫수와 상차림", sum: "초반 요령", steps: [
+      S3("시작할 때 마와 상의 자리를 고를 수 있습니다. 이것을 상차림이라고 합니다. 처음에는 어느 것이든 좋습니다.", "INIT"),
+      Q("첫수로는 가장자리 졸을 옆으로 옮겨 차의 길을 여는 수가 좋습니다. 두어 보세요.", "INIT", "차가 나갈 길이 열렸습니다.", "맨 왼쪽이나 맨 오른쪽 졸을 안쪽으로 옮겨 보세요.", { goal: "open" }),
+      Q("이번에는 마를 앞으로 내보내 보세요.", "INIT", "마가 나오면 졸을 지키고 공격에도 힘을 보탭니다.", "맨 아랫줄의 마를 눌러 앞으로 보내세요.", { goal: "ma" })
+    ] },
+    { title: "빅장과 한 수 쉼", sum: "비기는 규칙", steps: [
+      S3("두 궁이 아무것도 사이에 두지 않고 마주 보면 빅장입니다. 상대가 받으면 무승부가 됩니다. 불리할 때 비기는 방법이 됩니다.", "궁84|궁14 병30"),
+      S3("움직이면 손해일 때는 한 수 쉴 수 있습니다. 다만 장군을 받았을 때는 쉴 수 없습니다.", "궁94 사84 졸64|궁03 병34")
+    ] },
+    { title: "종합 문제", sum: "배운 것을 한 번에", steps: [
+      Q("마와 차가 함께 공격합니다. 외통을 찾아보세요.", "궁93 차58 마35|궁04", "마가 달아날 길을 막고 차가 끝냈습니다.", "마가 궁성 한가운데를 지키고 있습니다. 차를 맨 윗줄로 보내 보세요.", { goal: "mate" }),
+      Q("장군을 받았습니다. 가장 좋은 멍군을 찾아보세요.", "궁84 마66|궁13 차54", "잡을 수 있으면 잡는 것이 가장 좋습니다.", "내 마가 장군을 부른 차를 잡을 수 있는지 보세요.", { goal: "cap:54" }),
+      S3("장기 강의를 마쳤습니다. 둘 때마다 살피세요. 장군이 있는가, 공짜로 잡을 것이 있는가, 내 기물이 위험한가.", "INIT")
+    ] }
+  ];
+  JANGGI[2].steps[2] = Q("차로 한의 마를 잡아 보세요.", "궁84 차60 졸64|궁13 마20", "값진 기물을 공짜로 잡았습니다.", "차와 같은 세로줄을 보세요.", { goal: "cap:20" });
+  var COURSE = { baduk: BADUK, omok: OMOK, janggi: JANGGI };
+  var TEACHER = "수경선생";
+
+  // src/ui/teach.ts
+  function parseJ(t) {
+    const g = new Janggi(0, 0);
+    if (t === "INIT") return g;
+    const put = g.set.bind(g);
+    for (let i = 0; i < 90; i++) put(i, 0);
+    const K = "·궁차포마상사졸";
+    const [a, b] = t.split("|");
+    for (const [side, l] of [[1, a], [2, b]]) for (const w2 of l.trim().split(/\s+/)) {
+      const ty = w2[0] === "병" ? JOL : K.indexOf(w2[0]), s = +w2[1] * 9 + +w2[2];
+      if (ty < 1 || !(s >= 0 && s < 90) || g.b[s]) return null;
+      put(s, side * 8 + ty);
+    }
+    g.turn = 1;
+    g.seen = [];
+    return g;
+  }
+  function goalOK(g, m, goal) {
+    const [k, v, o] = goal.split(":"), sq = v ? +v[0] * 9 + +v[1] : -1, p = g.b[from(m)] & 7, t = to(m), wasCap = g.b[t];
+    if (k === "cap") return t === sq && (!o || from(m) === +o[0] * 9 + +o[1]);
+    if (k === "ma") return p === MA;
+    if (k === "open") return p === JOL && (from(m) % 9 === 0 || from(m) % 9 === 8) && Math.abs(t - from(m)) === 1;
+    if (k === "block") return p !== 1 && !wasCap;
+    if (k === "king") return p === 1;
+    g.make(m);
+    const chk = g.inCheck();
+    let r = false;
+    if (k === "check") r = chk && !g.attacked(t, 2);
+    else if (k === "mate") r = chk && !g.legalMoves().length;
+    else if (k === "fork" && chk) {
+      g.turn = 1;
+      r = g.legalMoves().some((x) => from(x) === t && (g.b[to(x)] & 7) === CHA);
+      g.turn = 2;
+    }
+    g.unmake();
+    return r;
+  }
+
+  // src/ui/learn.ts
+  var KS2 = ["baduk", "omok", "janggi"];
+  var PACK = { baduk: "lb", omok: "lo", janggi: "lj" };
+  var got = (k) => S2.learn?.[k] ?? 0;
+  var PITCH = { baduk: "돌을 따내는 법부터 축과 환격, 집 세기까지", omok: "다섯 잇기부터 삼삼, 사삼, 연속 공격까지", janggi: "기물의 걸음부터 장군, 외통, 양걸이까지" };
+  var ART = { baduk: '<i class="st b"></i><i class="st w"></i><i class="st b"></i>', omok: '<i class="st b"></i><i class="st b"></i><i class="st b"></i>', janggi: '<i class="jg c">楚</i><i class="jg h">漢</i>' };
+  nav.learn = (k) => {
+    music(false);
+    k ? list(k) : pick();
+  };
+  function pick() {
+    screen("page", `${head("한수배우기", `${TEACHER}에게 하나씩 차례로 배웁니다`)}<main>${KS2.map((k) => {
+      const n2 = got(k), t = COURSE[k].length;
+      return `<button class="kind" data-a="go:${k}"><span class="art ${k}">${ART[k]}</span><div><h2>${KN[k]}${n2 >= t ? "<small>수료</small>" : ""}</h2><p>${PITCH[k]}</p><span class="meter"><i style="width:${n2 / t * 100}%"></i></span><small>${n2}/${t}강</small></div></button>`;
+    }).join("")}<p class="note">설명을 듣고 직접 두어 보며 배웁니다. 시간제한이 없으니 천천히 하셔도 됩니다.</p></main>`, { back: () => nav.mode(), go: (k) => list(k) }, { back: () => nav.mode() });
+  }
+  function list(k) {
+    const L = COURSE[k], n2 = got(k);
+    const el = screen("page", `${head(`${KN[k]} 배우기`, `${n2}/${L.length}강 마침`)}<main><ol class="les">${L.map((l, i) => `<li><button data-a="go:${i}" class="${i < n2 ? "done" : i === n2 ? "cur" : "lock"}"><b>${i < n2 ? "✓" : i + 1}</b><span>${l.title}<small>${l.sum}</small></span></button></li>`).join("")}</ol></main><footer class="go"><button class="sm" data-a="spar">스승과 연습 대국</button></footer>`, {
+      back: pick,
+      go: (i) => {
+        if (+i > n2) {
+          play("error");
+          return toast(`${n2 + 1}강을 마치면 이어서 열립니다.`);
+        }
+        lesson(k, +i, 0);
+      },
+      spar: async () => {
+        if (S2.cur && !S2.cur.done && S2.cur.moves.length > 2 && !await ask2("두던 판이 있습니다", "그 판을 그만두고 연습 대국을 시작할까요?", "새로 시작", "돌아가기")) return;
+        openGame({ v: 10, id: uid(), src: { t: "practice", title: `${KN[k]} 연습 대국` }, setup: defaultSetup(k, k === "baduk" ? 9 : 0), level: 0, power: 1, skill: LEVEL_SKILL[0] - 6, coach: true, rival: TEACHER, human: 1, moves: [], seed: Math.random() * 1e9 | 0, at: Date.now(), clock: { main: 0, byo: 0 }, left: [0, 0], per: [3, 3], undo: 0, hint: 0, help: true, match: null });
+      }
+    }, { back: pick });
+    $(".les .cur", el)?.scrollIntoView({ block: "center" });
+  }
+  function lesson(k, li, si) {
+    const L = COURSE[k][li], st = L.steps[si], last = si === L.steps.length - 1, J = k === "janggi", id = `${PACK[k]}-${li + 1}-${si}`;
+    let solved = !st.q, tries = 0, sel = -1, show = false, busy2 = false, alive = true, tm = 0;
+    const el = screen("game teach", `<div class="bgm"></div>${head(`${li + 1}강 ${L.title}`, `${KN[k]} 배우기 · ${si + 1}/${L.steps.length}`)}<div class="play"><div class="mid"><div class="host"></div><div class="tch"><div class="who"><span class="flag" style="--c:#2d5d6b"><b>水</b></span><b>${TEACHER}</b>${st.q ? "<i>직접 두어 보세요</i>" : ""}<button class="ic" data-a="say" data-q="1" aria-label="다시 듣기"><svg viewBox="0 0 24 24"><path d="M4 10v4h4l5 4V6L8 10zM16 9a4 4 0 0 1 0 6M18.500 6.500a8 8 0 0 1 0 11"/></svg></button></div><p class="t">${st.t}</p><p class="fb" role="status"></p></div></div></div>
+  <footer class="acts"><button data-a="prev" ${li + si ? "" : "disabled"}><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg>이전</button>${st.q ? '<button data-a="reset"><svg viewBox="0 0 24 24"><path d="M5 12a7 7 0 1 0 2-5M5 4v4h4"/></svg>다시 놓기</button><button data-a="ans"><svg viewBox="0 0 24 24"><path d="M9 18h6m-5 3h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 2H9s0-1-1-2z"/></svg>정답 보기</button>' : ""}<button data-a="nx" class="put">${last ? "강의 마치기" : "다음"}</button></footer>`, {
+      back: () => list(k),
+      say: () => {
+        void narrate(id, st.t);
+      },
+      prev: () => si ? lesson(k, li, si - 1) : li && lesson(k, li - 1, COURSE[k][li - 1].steps.length - 1),
+      reset: () => {
+        if (!busy2) {
+          setup();
+          fb("");
+        }
+      },
+      ans: () => {
+        show = true;
+        draw();
+        fb(J ? "붉게 표시한 자리로 움직여 보세요." : "붉은 원이 정답 자리입니다. 그곳에 두어 보세요.");
+      },
+      nx: () => {
+        if (!solved) {
+          play("error");
+          return fb("먼저 문제를 풀어 보세요. 어려우면 정답 보기를 누르셔도 됩니다.");
+        }
+        next();
+      }
+    }, { leave: () => {
+      alive = false;
+      clearTimeout(tm);
+      hush();
+      bd.destroy();
+    }, back: () => list(k) });
+    document.getElementById("toast")?.classList.remove("on");
+    const fb = (t, c = "") => {
+      const p = $(".fb", el);
+      p.textContent = t;
+      p.className = "fb " + c;
+    };
+    const d = Array.isArray(st.d) ? st.d : [], n2 = J ? 0 : d.length, bd = new BoardView($(".host", el), J ? defaultSetup("janggi") : defaultSetup("baduk", n2));
+    bd.aimMode = false;
+    let b, g, aims = [], lastM = -1, tour = [], bad = [];
+    const marks = [], rings = [], stars2 = [];
+    d.forEach((row, y) => [...row].forEach((c, x) => {
+      const p = y * n2 + x;
+      if (c === "*") stars2.push(p);
+      else if (/[1-9]/.test(c)) marks.push([p, +c]);
+      else if (c === "x" || c === "o") rings.push(p);
+    }));
+    function setup() {
+      clearTimeout(tm);
+      busy2 = false;
+      sel = -1;
+      lastM = -1;
+      bad = [];
+      aims = [];
+      if (J) {
+        g = parseJ(st.d);
+        tour = st.goal?.startsWith("tour:") ? st.goal.slice(5).split(",").map((v) => +v[0] * 9 + +v[1]) : [];
+      } else {
+        b = new Board(n2);
+        d.forEach((row, y) => [...row].forEach((c, x) => {
+          if (/[XOxo]/.test(c)) {
+            b.turn = /[Xx]/.test(c) ? 1 : 2;
+            b.play(b.pt(y * n2 + x));
+          }
+        }));
+        b.turn = 1;
+        b.ko = 0;
+      }
+      draw();
+    }
+    const cells = () => {
+      if (J) return g.b.slice();
+      const c = new Uint8Array(n2 * n2);
+      for (let i = 0; i < n2 * n2; i++) c[i] = b.c[b.pt(i)];
+      return c;
+    };
+    const five = () => {
+      if (k !== "omok" || lastM < 0) return null;
+      const o = new Omok("exact"), c = cells(), of = (p) => ((p / n2 | 0) + 3) * 15 + p % n2 + 3;
+      for (let p = 0; p < n2 * n2; p++) if (c[p]) {
+        o.turn = c[p];
+        o.put(of(p));
+      }
+      return o.line(of(lastM))?.map((p) => ((p / 15 | 0) - 3) * n2 + p % 15 - 3) ?? null;
+    };
+    function draw(mv) {
+      const v = { cells: cells(), turn: 1, last: lastM, marks: solved && st.q ? [] : marks, rings: rings.filter((p) => cells()[p]), bad, line: five() };
+      if (J) {
+        v.last = lastM;
+        if (sel >= 0) {
+          v.sel = sel;
+          v.dest = g.legalMoves().filter((m) => from(m) === sel).map(to);
+        }
+        v.aims = tour.length ? tour : show && !solved ? [...new Set(g.legalMoves().filter((m) => goalOK(g, m, st.goal)).map(to))] : [];
+        if (st.goal?.startsWith("cap") && !solved) v.aims = [...v.aims, +st.goal[4] * 9 + +st.goal[5]];
+        const t = g.turn;
+        for (const c of [1, 2]) if (g.king[c] && g.inCheck(c)) v.check = g.king[c];
+        g.turn = t;
+      } else {
+        v.aims = show && !solved ? stars2 : aims;
+        if (st.own) {
+          const o = new Int8Array(n2 * n2), c = cells();
+          for (let y = 0; y < n2; y++) for (let x = 0; x < n2; x++) if (!c[y * n2 + x]) {
+            let z2 = x;
+            while (z2 < n2 && !c[y * n2 + z2]) z2++;
+            let w2 = x;
+            while (w2 >= 0 && !c[y * n2 + w2]) w2--;
+            o[y * n2 + x] = w2 < 0 ? c[y * n2 + z2] : c[y * n2 + w2];
+          }
+          v.owner = o;
+        }
+      }
+      bd.show(v, mv);
+    }
+    function right() {
+      solved = true;
+      show = false;
+      aims = [];
+      play("unlock");
+      fb(st.ok, "good");
+      draw();
+      void narrate(id + "-ok", st.ok);
+      $("[data-a=nx]", el).classList.add("glow");
+    }
+    function wrong(p) {
+      tries++;
+      play("error");
+      fb(st.no + (tries >= 2 ? " 정답 보기를 눌러도 좋습니다." : ""), "hm");
+      if (tries <= 2) void narrate(id + "-no", st.no);
+      if (p !== void 0) {
+        bad = [p];
+        draw();
+        tm = window.setTimeout(() => {
+          bad = [];
+          if (alive) draw();
+        }, 900);
+      }
+    }
+    function stone(p) {
+      const pre = cells(), t = b.turn;
+      b.play(b.pt(p));
+      lastM = p;
+      const post = cells(), gone = [];
+      pre.forEach((c, i) => {
+        if (c && !post[i]) gone.push([i, c]);
+      });
+      play(gone.length ? "capture" : t === 1 ? "stone" : "white");
+      draw({ m: p, gone });
+    }
+    bd.onTap = (p) => {
+      if (!st.q || busy2 || solved) return;
+      if (!J) {
+        if (cells()[p]) return;
+        if (!stars2.includes(p)) return wrong(p);
+        busy2 = true;
+        show = false;
+        stone(p);
+        const q = (st.seq ?? []).slice();
+        const run = () => {
+          if (!alive) return;
+          const z2 = q.shift();
+          if (!z2) {
+            busy2 = false;
+            return right();
+          }
+          stone(z2[1] * n2 + z2[0]);
+          tm = window.setTimeout(run, 720);
+        };
+        tm = window.setTimeout(run, q.length ? 800 : 380);
+        return;
+      }
+      const c = g.b[p];
+      if (c && c >> 3 === 1) {
+        sel = sel === p ? -1 : p;
+        play("select");
+        return draw();
+      }
+      if (sel < 0) return;
+      const m = sel * 90 + p;
+      if (!g.legal(m)) {
+        play("error");
+        sel = -1;
+        fb("그 기물은 그리로 갈 수 없습니다. 붉은 점이 갈 수 있는 곳입니다.", "hm");
+        return draw();
+      }
+      const isT = tour.length > 0, ok = isT || goalOK(g, m, st.goal);
+      if (!ok) {
+        sel = -1;
+        wrong();
+        return draw();
+      }
+      const gone = g.b[p] ? [[p, g.b[p]]] : [];
+      g.make(m);
+      g.turn = isT ? 1 : 2;
+      lastM = m;
+      sel = -1;
+      tour = tour.filter((x) => x !== p);
+      play(gone.length ? "capture" : "wood");
+      draw({ m, gone });
+      if (!isT) g.turn = 1;
+      if (!isT || !tour.length) {
+        busy2 = true;
+        tm = window.setTimeout(() => {
+          busy2 = false;
+          if (alive) right();
+        }, 420);
+      } else fb(`좋습니다. 남은 곳은 ${tour.length}곳입니다.`);
+    };
+    function next() {
+      if (!last) return lesson(k, li, si + 1);
+      const first = got(k) <= li;
+      if (first) {
+        S2.learn = { ...{ baduk: 0, omok: 0, janggi: 0 }, ...S2.learn, [k]: li + 1 };
+        S2.coins += 50;
+        save();
+        play("win");
+      }
+      const end = li === COURSE[k].length - 1;
+      list(k);
+      toast(end ? `${KN[k]} 강의를 모두 마쳤습니다. 이제 연습 대국을 해 보세요.` : `${li + 1}강을 마쳤습니다.${first ? " 엽전 50개를 받았습니다." : ""}`, 2600);
+    }
+    setup();
+    tm = window.setTimeout(() => {
+      if (alive) void narrate(id, st.t);
+    }, 350);
+  }
+
   // src/ui/main.ts
-  var FILES = [["img/title.webp", 394], ["img/mode.webp", 317], ["img/map.webp", 576], ["img/btn-teal.webp", 15], ["img/btn-red.webp", 19], ["font/title.woff2", 104], ["font/body.woff2", 84], ["font/bold.woff2", 72], ["font/han.woff2", 48], ["worker.js", 60], ...SOUNDS.map((n2) => [`audio/${n2}.mp3`, n2 === "theme" ? 229 : 13])];
+  var FILES = [["img/title.webp", 394], ["img/mode.webp", 317], ["img/map.webp", 576], ["img/learn.webp", 60], ["img/btn-teal.webp", 15], ["img/btn-red.webp", 19], ["font/title.woff2", 104], ["font/body.woff2", 84], ["font/bold.woff2", 72], ["font/han.woff2", 48], ["worker.js", 60], ...SOUNDS.map((n2) => [`audio/${n2}.mp3`, n2 === "theme" ? 229 : 13])];
   async function fetchAll() {
     const tot = FILES.reduce((a, f) => a + f[1], 0);
-    let got = 0;
+    let got2 = 0;
     const bar = $("#ld i"), txt = $("#ld small");
     const q = FILES.slice();
     const urls = {};
@@ -4754,9 +5459,9 @@
             break;
           }
         }
-        got += kb;
-        if (bar) bar.style.width = got / tot * 100 + "%";
-        if (txt) txt.textContent = `자료를 받는 중 ${Math.round(got / tot * 100)}%`;
+        got2 += kb;
+        if (bar) bar.style.width = got2 / tot * 100 + "%";
+        if (txt) txt.textContent = `자료를 받는 중 ${Math.round(got2 / tot * 100)}%`;
       }
     };
     await Promise.all([one(), one(), one(), one()]);
@@ -4768,7 +5473,7 @@
       } catch {
       }
     }));
-    await Promise.all(["title", "mode", "map", "btn-teal", "btn-red"].map(async (n2) => {
+    await Promise.all(["title", "mode", "map", "learn", "btn-teal", "btn-red"].map(async (n2) => {
       const u = urls[`img/${n2}.webp`] ?? `img/${n2}.webp`;
       document.documentElement.style.setProperty(`--img-${n2}`, `url("${u}")`);
       const im = new Image();
@@ -4858,7 +5563,7 @@
     if (note) toast(note, 5e3);
     void cloud();
     void (async () => {
-      for (const r of ["wei", "shu", "wu"]) await pack(r);
+      for (const r of ["wei", "shu", "wu", "lb", "lo", "lj"]) await pack(r);
     })();
     if ("serviceWorker" in navigator && !window.claude) navigator.serviceWorker.register("sw.js").catch(() => {
     });

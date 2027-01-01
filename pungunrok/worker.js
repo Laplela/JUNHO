@@ -553,6 +553,40 @@
       if (d === C_3) return "상대의 열린 삼이 자라기 전에 견제합니다.";
       return g.val[c][p] >= g.val[o][p] ? "내 돌의 연결과 확장이 가장 좋습니다." : "상대 돌의 연결을 끊는 급소입니다.";
     }
+    /** 쉬운 상대: 눈앞의 위협만 보고, 두 방향이 겹치는 공격은 자주 놓친다 */
+    easy(ease, rng) {
+      const g = this.g, c = g.turn, o = 3 - c;
+      let best = -1, bv = -INF;
+      const shape = (p, k) => {
+        let v = 0, open4 = false;
+        for (let d = 0; d < 4; d++) {
+          const s = g.sh[k][p * 4 + d];
+          v += VAL[s];
+          if (s === OPEN4) open4 = true;
+        }
+        return { v, open4 };
+      };
+      let guard = false;
+      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, o).open4) guard = true;
+      let mine = -1;
+      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, c).open4 && g.legal(p)) mine = p;
+      if (guard && rng.float() < (ease - 0.3) * 0.62) guard = false;
+      if (mine >= 0 && rng.float() > ease * 0.6) return mine;
+      const miss = rng.float() < ease * 0.9;
+      for (let p = 0; p < NN; p++) {
+        if (g.b[p] || !g.near[p] || !g.legal(p)) continue;
+        const a = shape(p, c), d = shape(p, o);
+        if (guard && !(g.cls[o][p] >= C_FOUR && (d.open4 || [0, 1, 2, 3].some((q) => g.sh[o][p * 4 + q] === FOUR)))) continue;
+        let v = Math.min(a.v, 260) * (1.1 - ease * 0.6) + (d.open4 ? guard ? 600 : 60 : Math.min(d.v, 260)) * (1 - ease * 0.35);
+        if (!miss) v += g.val[c][p] - a.v + (g.val[o][p] - d.v);
+        v *= 1 + (rng.float() - 0.5) * ease * 1.1;
+        if (v > bv) {
+          bv = v;
+          best = p;
+        }
+      }
+      return best;
+    }
     think(o) {
       const t0 = now(), g = this.g, c = g.turn, rng = new Rng(o.seed + g.n * 7919), L = o.level;
       this.end = t0 + o.ms * (L >= 2 ? 0.92 : 1);
@@ -573,6 +607,11 @@
         return done(-1, -1, [], 0);
       }
       if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
+      const ease = o.exact ? 0 : o.ease ?? 0;
+      if (ease > 0.3) {
+        const p = this.easy(ease, rng);
+        if (p >= 0) return one(p, Math.tanh((g.tot[c] - g.tot[3 - c]) / 900));
+      }
       let scored = base.map((p) => [p, g.val[c][p] * 1.15 + g.val[3 - c][p] - 1e4]);
       o.best?.(base[0], 0);
       let reached = 0;
@@ -641,7 +680,7 @@
       const top = scored[0][1];
       let pick = scored[0][0];
       if (!o.exact && L < 2 && Math.abs(top) < 5e3) {
-        const pool2 = scored.filter((s) => top - s[1] <= (L === 0 ? 60 : 25)).slice(0, L === 0 ? 3 : 2);
+        const pool2 = scored.filter((s) => top - s[1] <= (L === 0 ? 60 + ease * 300 : 25)).slice(0, L === 0 ? 3 : 2);
         pick = pool2[rng.int(pool2.length)][0];
       } else if (o.style === "complex" && Math.abs(top) < 5e3) {
         const pool2 = scored.filter((s) => top - s[1] <= 2);
@@ -1200,6 +1239,34 @@
       if (p === CHA) return "차를 활동하기 좋은 줄로 옮깁니다.";
       return `${nm(p)}의 위치를 개선해 다음 위협을 만듭니다.`;
     }
+    /** 쉬운 상대: 한 수 앞만 본다. 큰 기물을 잡히는 자리로 옮기지는 않지만, 공격받는 기물이나 공짜 기물을 놓칠 때가 있다 */
+    easy(ease, rng, moves) {
+      const g = this.g, me = g.turn, op = 3 - me, see = 1 - ease * 0.62, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
+      const noticed = /* @__PURE__ */ new Map();
+      for (let s = 0; s < S; s++) {
+        const p = g.b[s];
+        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA ? Math.max(see, 0.8) : see));
+      }
+      let best = moves[0], bv = -INF2;
+      const base = g.score;
+      for (const m of moves) {
+        const f = from(m), t = to(m), v = MV[g.b[f] & 7], king = (g.b[f] & 7) === KING, cap = g.b[t] ? MV[g.b[t] & 7] : 0;
+        let r = 0;
+        if (cap && (t === lastTo || rng.float() < see)) r += cap;
+        if (!king && noticed.get(f)) r += v * 0.7;
+        g.make(m);
+        const pos = (g.score - base) * sgn - cap;
+        if (!king && g.attacked(t, op) && rng.float() < 1 - ease * (v >= 1300 ? 0.08 : v >= 500 ? 0.3 : 0.42)) r -= v * (g.attacked(t, me) ? 0.55 : 1);
+        if (g.inCheck()) r += 20 * (1 - ease);
+        g.unmake();
+        r += pos * (1.2 - ease * 0.6) + rng.float() * (60 + ease * 190);
+        if (r > bv) {
+          bv = r;
+          best = m;
+        }
+      }
+      return best;
+    }
     think(o) {
       const t0 = now(), g = this.g, me = g.turn, L = o.level, rng = new Rng(o.seed + g.ply * 7919);
       this.end = t0 + o.ms;
@@ -1207,7 +1274,8 @@
       const done = (move, v, c, d) => ({ move, value: nv(v), cands: c.slice(0, 3).map(([m, s]) => ({ move: m, score: nv(s), reason: this.reason(m, s) })), depth: d, nodes: this.nodes, ms: now() - t0 });
       const moves = g.legalMoves();
       if (!moves.length) return done(PASS, -1, [[PASS, 0]], 0);
-      for (const m of moves) {
+      const ez = o.exact ? 0 : o.ease ?? 0;
+      if (!(ez > 0.4 && rng.float() < ez * 0.75)) for (const m of moves) {
         g.make(m);
         const win = g.inCheck() && !g.legalMoves().length;
         g.unmake();
@@ -1219,10 +1287,15 @@
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
+      if (!o.exact && (o.ease ?? 0) > 0.3) {
+        const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g.score;
+        return done(m, v, [[m, v]], 1);
+      }
       o.best?.(scored[0][0], 0);
       let reached = 0;
-      const slack = o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
-      for (let d = 1; d <= (o.exact ? Math.max(4, DEPTH2[L]) : DEPTH2[L]); d++) {
+      const ease = o.exact ? 0 : o.ease ?? 0, maxD = o.exact ? Math.max(4, DEPTH2[L]) : ease > 0.35 ? 1 : DEPTH2[L];
+      const slack = ease ? 900 : o.exact ? 40 : GAP[L] + (o.style === "rook" || o.style === "safe" ? 6 : 0);
+      for (let d = 1; d <= maxD; d++) {
         const cur = [];
         let alpha = -INF2;
         const ply = g.ply;
@@ -1254,7 +1327,24 @@
       }
       const top = scored[0][1];
       let pick = scored[0][0];
-      if (!o.exact && Math.abs(top) < 2e4) {
+      if (ease && Math.abs(top) < 2e4) {
+        const lastTo = g.moves.length && g.moves[g.moves.length - 1] !== PASS ? to(g.moves[g.moves.length - 1]) : -1, chk = g.inCheck();
+        let list = scored;
+        if (!chk && rng.float() < ease * 0.6) {
+          const q = scored.filter((s) => !g.b[to(s[0])] || to(s[0]) === lastTo);
+          if (q.length) list = q;
+        }
+        const t2 = list[0][1], tol = 40 + ease * 190;
+        let bv = -INF2;
+        for (const [m, v] of list) {
+          if (t2 - v > tol) continue;
+          const r = v + (rng.float() - 0.5) * 2 * ease * 230;
+          if (r > bv) {
+            bv = r;
+            pick = m;
+          }
+        }
+      } else if (!o.exact && Math.abs(top) < 2e4) {
         if (KEEP2[L] > 1) {
           const pool2 = scored.filter((s) => top - s[1] <= GAP[L]).slice(0, KEEP2[L]);
           pick = pool2[rng.int(pool2.length)][0];
@@ -2142,6 +2232,7 @@
     }
     think(o) {
       const t0 = now(), g = this.g, b = g.b, k = b.turn, L = o.level, rng = new Rng(o.seed + b.moves * 7919);
+      const ease = o.exact ? 0 : o.ease ?? 0;
       this.keep = KEEP3[L];
       this.maxD = DEPTH3[L];
       this.end = t0 + o.ms;
@@ -2184,7 +2275,7 @@
       if (!ch.length) return done(0, 0, [{ move: PASS, score: 0, reason: "유효한 끝내기가 남지 않았습니다." }], 1);
       this.root.ch = ch;
       this.sim.rng = new Rng(o.seed * 31 + b.moves * 1009 + 7);
-      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(120, SIMS[L] * Math.min(1, o.ms / LEVEL_MS[L]));
+      const t = new Board(b.n), cap = o.exact ? 2e5 : Math.max(40, (ease ? 400 - ease * 340 : SIMS[L]) * Math.min(1, o.ms / LEVEL_MS[L]));
       let sum = 0;
       const lead = () => ch.reduce((a, c) => c.v > a.v ? c : a);
       o.best?.(b.ix(ch[0].m), 0);
@@ -2201,7 +2292,29 @@
       const wr = (c) => c.v ? c.w / c.v : 0;
       let pk = sorted[0];
       const tv = wr(pk);
-      if (!o.exact && L < 2) {
+      if (ease > 0.5) {
+        const see = 1 - ease * 0.55, l = this.cands(b, true).filter((e) => e.s > -1.5 && ch.some((c) => c.m === e.p));
+        let bv = -99;
+        for (const e of l) {
+          const r = (e.s > 6 && rng.float() > see ? 1.5 : Math.min(e.s, 9)) + rng.float() * (2 + ease * 6.5);
+          const c = ch.find((c2) => c2.m === e.p);
+          if (r > bv) {
+            bv = r;
+            pk = c;
+          }
+        }
+      } else if (ease) {
+        const tol = 0.04 + ease * 0.2;
+        let bv = -9;
+        for (const c of sorted) {
+          if (!c.v || c.pw / c.pv < 0.46 - ease * 0.04 || tv - wr(c) > tol) continue;
+          const r = wr(c) + c.v / (pk.v || 1) * 0.1 * (1 - ease) + (rng.float() - 0.5) * ease * 0.36;
+          if (r > bv) {
+            bv = r;
+            pk = c;
+          }
+        }
+      } else if (!o.exact && L < 2) {
         const pl = sorted.filter((c) => c.v > pk.v * 0.55 && tv - wr(c) < (L ? 0.02 : 0.04)).slice(0, L ? 2 : 3);
         pk = pl[rng.int(pl.length)];
       } else if (!o.exact && o.style === "safe") {
