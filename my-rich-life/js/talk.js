@@ -1,24 +1,27 @@
 // 대화 화면: 자유 회화 · 상황 대화 · 승급 초대 · 여행
 import {$,app,L,P,esc,usd,ic,act,sheet,closeSheet,toast,me} from './core.js';
-import {st,meta,save,saveMeta,complete,promote,friend,invited,day,buyTrip} from './state.js';
+import {st,meta,save,saveMeta,complete,promote,friend,invited,day,buyTrip,fine,talkTime,didAct,RATE} from './state.js';
 import * as E from './engine.js';
 import {EVENTS,RANKS,NPCS,TRIPS} from './events.js';
 import {SITS,TOPICS} from './study.js';
 import {bg} from './scenes.js';
 import {speak,hush,canListen,listen,listening,stop,framed} from './speech.js';
 import {lookup} from './glossary.js';
-import {aiOn,reply,judge} from './ai.js';
+import {createBot,stepBot,setTopic,topics} from './bot.js';
+import {createStory,stepStory} from './storyplay.js';
+import {story,prize,CH} from './stories.js';
 import {go,draw} from './views.js';
+import {storyQuiz} from './modes.js';
 import {fx,place} from './audio.js';
 E.setTrips(TRIPS);
 let S=null,key='',busy=false,ui={},from='home';
 export const talking=()=>!!S;
-const titleOf=()=>S.kind==='rank'?P([EVENTS[S.rank-1].ko,EVENTS[S.rank-1].en]):S.kind==='free'?P([TOPICS[S.topic].ko+' 이야기',TOPICS[S.topic].en]):P([E.itemOf(S).ko,E.itemOf(S).en]);
+const titleOf=()=>S.kind==='story'?L(S.story+'화 · '+story(S.story).ko,'Ep. '+S.story+' · '+story(S.story).en):S.kind==='bot'?L('자유 대화','Free chat'):S.kind==='rank'?P([EVENTS[S.rank-1].ko,EVENTS[S.rank-1].en]):S.kind==='free'?P([TOPICS[S.topic].ko+' 이야기',TOPICS[S.topic].en]):P([E.itemOf(S).ko,E.itemOf(S).en]);
 export function start(k,make,back){
   key=k;from=back||'home';const old=st.sessions[k];
-  S=old&&old.status==='active'?old:make();const resumed=S===old;st.sessions[k]=S;
+  S=old&&old.status==='active'?old:old&&old.kind==='story'&&old.status==='done'?old:make();const resumed=S===old;st.sessions[k]=S;
   const ks=Object.keys(st.sessions);if(ks.length>12)for(const x of ks.slice(0,ks.length-12))if(x!==k)delete st.sessions[x];
-  ui={ko:false,hint:false,draft:''};save();place(S.scene);fx(S.kind==='rank'?'mail':'door',.6);render();if(resumed)toast(L('지난 대화를 이어서 해요','Picking up where you left off'));
+  ui={ko:false,hint:false,draft:''};save();place(S.scene);fx(S.kind==='rank'?'mail':'door',.6);S.last=Date.now();render();if(resumed)toast(L('지난 대화를 이어서 해요','Picking up where you left off'));
   if(meta.sound)speakLast();else auto();
 }
 const last=()=>S.turns.filter(x=>x.who==='npc').at(-1);
@@ -54,14 +57,18 @@ function render(){
   const keep=$('#say');if(kb&&keep&&document.activeElement===keep&&S.status==='active'&&!$('.hint')&&!ui.hint){keep.value=ui.draft;keep.style.height='auto';$('.bubs').innerHTML=bubs();$('.bubs').scrollTop=9e9;$('[data-a=tkSend]').disabled=busy;micUI('kb');return}
   const done=S.status!=='active';
   app.innerHTML=`<div class="talk"><img class="bgi" src="${bg(S.scene)}" alt=""><div class="thead"><button class="ic" data-a="tkBack" aria-label="${L('나중에 계속','Continue later')}">${ic('back')}</button><div class="grow"><b>${S.npc}</b><small>${esc(titleOf())}${S.mode==='practice'?' · '+L('연습','Practice'):''}</small></div><button class="ic" data-a="tkLog" aria-label="${L('대화 기록','Conversation log')}">${ic('log')}</button></div>
-  <div class="face"><img src="art/${S.npc}.webp" alt="${S.npc}"></div>
+  ${S.kind==='story'?`<div class="prog" aria-label="${Math.min(S.bi+1,4)} / 4">${[0,1,2,3].map(i=>`<i class="${i<S.bi?'on':''}"></i>`).join('')}</div>`:S.kind==='bot'?`<div class="earn num" id="earn">${earnTxt()}</div>`:''}<div class="face"><img src="art/${S.npc}.webp" alt="${S.npc}"></div>
   <div class="bubs" aria-live="polite">${bubs()}</div>
-  <div class="ctl">${done?`<button class="btn w" data-a="tkEnd" ${busy?'disabled':''}>${L('인사하고 마치기','Say goodbye')}</button>`:`
+  <div class="ctl">${done?`<button class="btn w" data-a="tkEnd" ${busy?'disabled':''}>${S.kind==='story'?L('이야기 확인 문제로','On to the story check'):L('인사하고 마치기','Say goodbye')}</button>`:`
   <div class="tools"><button class="tl" data-a="tkPlay">${ic('play')}${L('다시 듣기','Replay')}</button><button class="tl" data-a="tkSlow">${ic('slow')}${L('천천히','Slow')}</button><button class="tl ${ui.ko?'on':''}" data-a="tkKo" aria-pressed="${ui.ko}">${ic('ko')}${L('번역','Korean')}</button><button class="tl ${ui.hint?'on':''}" data-a="tkHint" aria-pressed="${ui.hint}">${ic('hint')}${L('도움','Help')}</button></div>
-  ${ui.hint?hintBox():''}<div id="mst" class="mst" role="status"></div><div class="say"><button class="rb big" id="mic" data-a="tkMic" aria-label="${L('말하기','Speak')}">${ic('mic')}</button><textarea id="say" rows="1" lang="en" autocapitalize="sentences" autocomplete="off" enterkeyhint="send" placeholder="${L('영어로 답해 보세요','Answer in English')}">${esc(ui.draft)}</textarea><button class="rb" data-a="tkSend" aria-label="${L('보내기','Send')}" ${busy?'disabled':''}>${ic('send')}</button></div>${S.kind==='free'&&S.rel>=3?`<button class="lk" data-a="tkFin">${L('오늘은 여기까지 이야기하기','Wrap up the chat')}</button>`:''}`}</div></div>`;
+  ${ui.hint?hintBox():''}<div id="mst" class="mst" role="status"></div><div class="say"><button class="rb big" id="mic" data-a="tkMic" aria-label="${L('말하기','Speak')}">${ic('mic')}</button><textarea id="say" rows="1" lang="en" autocapitalize="sentences" autocomplete="off" enterkeyhint="send" placeholder="${L('영어로 답해 보세요','Answer in English')}">${esc(ui.draft)}</textarea><button class="rb" data-a="tkSend" aria-label="${L('보내기','Send')}" ${busy?'disabled':''}>${ic('send')}</button></div>${S.kind==='bot'?`<div class="row"><button class="btn l t grow" data-a="botTopic">${L('화제 바꾸기','Change topic')}</button><button class="btn l t grow" data-a="tkFin">${L('대화 마치기','Finish')}</button></div>`:''}${S.kind==='free'&&S.rel>=3?`<button class="lk" data-a="tkFin">${L('오늘은 여기까지 이야기하기','Wrap up the chat')}</button>`:''}`}</div></div>`;
   const b=$('.bubs');b.scrollTop=b.scrollHeight;const i=$('#say');
   if(i){const fit=()=>{i.style.height='auto';i.style.height=Math.min(120,i.scrollHeight+4)+'px'};fit();i.addEventListener('input',e=>{ui.draft=i.value;fit();if(e.isTrusted){clearTimeout(sendT);if(mst==='send')micUI(kb?'kb':'');if(!ui.hold)kbIdle(i)}});i.addEventListener('focus',()=>{if(listening())micOff()});i.addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();act.tkSend()}})}
 }
+const mm=x=>`${Math.floor(x/60)}:${String(Math.floor(x%60)).padStart(2,'0')}`;
+const earnTxt=()=>L(`대화 ${mm(S.sec)} · +${usd(S.paid)}`,`Talk ${mm(S.sec)} · +${usd(S.paid)}`);
+act.botTopic=()=>sheet(`<h2>${L('어떤 이야기를 할까요?','What shall we talk about?')}</h2><div class="chips fw">${topics.map(t=>`<button class="chip ${S.topic===t.id?'on':''}" data-a="botSet:${t.id}">${P([t.ko,t.en])}</button>`).join('')}</div><button class="lk" data-a="close">${L('닫기','Close')}</button>`);
+act.botSet=id=>{closeSheet();micOff();setTopic(S,id);save();render();if(meta.sound)speakLast();else auto()};
 const bubs=()=>{const n=last();return S.turns.slice(-2).map(x=>`<div class="bub ${x.who==='me'?'me':''}">${x.who==='npc'?wordy(x.t):esc(x.t)}${x.who==='npc'&&x===n&&ui.ko&&x.ko?`<span class="ko">${esc(x.ko)}</span>`:''}</div>`).join('')+(busy?'<div class="bub dots"><i></i><i></i><i></i></div>':'')};
 function hintBox(){const h=E.hints(S);S.shown=[...new Set([...S.shown,...h])];const q=S.curKo;
   return`<div class="hint"><span class="sm">${L('지금 질문','The question')}: ${esc(L(q,S.cur))}</span>${h.map(x=>`<b>${esc(x)}</b>`).join('')}<span class="sm">${L('예문을 그대로 쓰면 연습으로 기록돼요. 내 이야기로 바꿔 보세요.','Copying an example counts as practice. Try making it your own.')}</span></div>`}
@@ -81,25 +88,27 @@ act.tkMic=()=>{
     sheet(`<h2>${L('말로 대화하기','Talk with your voice')}</h2><p>${L('친구의 말이 끝나면 마이크가 저절로 켜지고, 말을 마치면 자동으로 보내요. 설정에서 끌 수 있어요.','The mic opens when your friend finishes, and sends when you stop talking. You can turn this off in Settings.')}</p><p class="sm">${L('음성은 휴대폰 브라우저의 음성 인식 기능으로 글자로 바뀝니다. 이때 음성이 브라우저 회사(구글, 애플 등) 서버로 전송될 수 있어요. 게임은 녹음 파일을 저장하지 않습니다.','Your browser turns speech into text, and may send the audio to its maker (Google, Apple) to do so. The game does not keep recordings.')}</p><div class="row"><button class="btn l grow" data-a="close">${L('글자로 할게요','I will type')}</button><button class="btn grow" data-a="micOk">${L('동의하고 말하기','Agree and speak')}</button></div>`);return}
   hear();
 };
-act.tkSend=async()=>{
+act.tkSend=()=>{
   const i=$('#say');if(!i||busy)return;const t=i.value.trim();if(!t){toast(L('한 단어도 괜찮아요','Even one word is fine'));return}
-  micOff();hush();fx('paper',.5);const s=S;E.step(s,t,ui.voice?'voice':'text');ui.draft='';ui.voice=false;ui.hint=false;ui.hold=false;
-  if(s.kind==='trip'&&s.won&&s.line)0;
-  const n=s.turns.at(-1);
-  if(aiOn()&&n.who==='npc'&&(s.kind==='rank'||s.kind==='free')){
-    busy=true;const keep=s.turns.pop();render();
-    try{const r=await reply({...s,turns:[...s.turns,keep]},keep,st.memory.filter(m=>m.npc===s.npc).map(m=>m.t));keep.t=r.t;keep.ko=r.ko||keep.ko;if(s.status==='active')s.cur=r.t,s.curKo=r.ko||s.curKo}catch{if(!ui.warn){ui.warn=1;toast(L('AI 서버에 연결되지 않아 기본 대화로 이어가요','AI server unreachable. Using the built-in chat'))}}
-    s.turns.push(keep);busy=false;
-  }
-  save();if(S!==s)return;render();if(s.stuck>=2&&s.status==='active')help();else if(meta.sound)speakLast();else auto();
+  // 위험한 마음이 보이면 놀이를 멈추고 도움받을 곳을 먼저 알린다
+  if(/\b(kill(ing)? (myself|me)|suicid(e|al)|want to die|wanna die|end my life|hurt(ing)? myself|better off dead)\b|죽고 ?싶|자살|자해/i.test(t)){micOff();hush();ui.draft='';i.value='';return sheet(`<h2>${L('많이 힘드신가요?','Are you going through a hard time?')}</h2><p>${L('적어 주신 말이 걱정돼요. 이 게임은 도와드릴 수 없지만, 지금 바로 이야기를 들어 줄 사람이 있어요.','Your words worry me. This game cannot help with that, but someone can listen right now.')}</p><p><b>${L('자살예방상담전화 109 (24시간, 한국)','In Korea, call 109 any time, day or night')}</b><br>${L('당장 위험하다면 119나 112에 전화하세요. 가까운 분께 곁에 있어 달라고 말해도 좋아요.','If you are in danger now, call emergency services. You can also ask someone close to stay with you.')}</p><a class="btn w" href="tel:109">${L('109에 전화하기','Call 109')}</a><button class="btn l w" data-a="close">${L('닫기','Close')}</button>`)}
+  micOff();hush();fx('paper',.5);const s=S,via=ui.voice?'voice':'text';ui.draft='';ui.voice=false;ui.hint=false;ui.hold=false;
+  if(s.kind==='story'){const{why}=stepStory(s,t,via);if(why){const d=fine(1,['스토리에서 틀린 말','Story mistakes']);s.fined=(s.fined||0)+d;fx('again',.7);toast((d?'−'+usd(d)+' · ':'')+(why.fix?L('이렇게 말해요: ','Say: ')+why.fix:L(why[0],why[1])))}}
+  else if(s.kind==='bot'){if(stepBot(s,t,via)){const d=talkTime(s);if(s.valid===5)didAct('free');if(d)fx('coin',.25)}else s.last=Date.now()}
+  else E.step(s,t,via);
+  save();render();if(s.kind==='bot'&&$('#earn'))$('#earn').textContent=earnTxt();
+  if(s.stuck>=2&&s.status==='active')help();else if(meta.sound)speakLast();else auto();
 };
 function help(){S.stuck=0;sheet(`<h2>${L('잠깐 도와드릴까요?','Need a hand?')}</h2><button class="btn l w" data-a="hEasy">${L('쉬운 영어로 듣기','Hear it in simple English')}</button><button class="btn l w" data-a="hEx">${L('예문과 함께 연습','Practice with examples')}</button><button class="btn l w" data-a="hLater">${L('나중에 계속','Continue later')}</button>`)}
-act.hEasy=()=>{closeSheet();ui.ko=true;if(S.kind==='rank'){const s=EVENTS[S.rank-1].g[Math.min(S.gi,2)].s;S.turns.push({id:'t'+S.turns.length,who:'npc',t:s[0],ko:s[1]});S.cur=s[0];S.curKo=s[1]}save();render();speakLast(true)};
+act.hEasy=()=>{closeSheet();ui.ko=true;if(S.kind==='bot'||S.kind==='story'){S.turns.push({...last(),id:'x'+S.turns.length+Date.now(),t:S.cur,ko:S.curKo})}if(S.kind==='rank'){const s=EVENTS[S.rank-1].g[Math.min(S.gi,2)].s;S.turns.push({id:'t'+S.turns.length,who:'npc',t:s[0],ko:s[1]});S.cur=s[0];S.curKo=s[1]}save();render();speakLast(true)};
 act.hEx=()=>{closeSheet();ui.hint=true;render();save()};act.hLater=()=>{closeSheet();act.tkBack()};
 act.tkFin=()=>{S.status='done';act.tkEnd()};
-act.tkEnd=async()=>{
+act.tkEnd=()=>{
   if(busy)return;micOff();hush();miss=0;const s=S;
   if(s.kind==='rank')return finishRank(s);
+  if(s.kind==='story'){S=null;return storyEnd(s,key)}
+  if(s.kind==='bot'){delete st.sessions[key];st.talkSec+=Math.round(s.sec);const up=s.valid>=3?friend(s.npc,true):[],fix=s.turns.filter(x=>x.fix).slice(-3);save();S=null;go(from);if(s.paid)fx('coin');
+    sheet(`<div class="ct gap"><img src="art/${s.npc}.webp" width="110" height="110" style="border-radius:50%;justify-self:center" alt=""><h2>${s.paid?'+'+usd(s.paid):L('잘 이야기했어요','Nice chat')}</h2><p>${L(`${mm(s.sec)} 동안 ${s.valid}번 말했어요`,`You spoke ${s.valid} times in ${mm(s.sec)}`)}</p>${up.length?`<p><b>${L('친밀도 선물이 생겼어요','You unlocked a bond gift')}</b></p>`:''}</div>${fix.length?`<div class="gap"><h3>${L('이렇게 말하면 더 좋아요','Even better this way')}</h3>${fix.map(x=>`<div class="card"><p class="sm"><s>${esc(x.t)}</s></p><p><b>${esc(x.fix)}</b></p></div>`).join('')}</div>`:''}<button class="btn w" data-a="close">${L('확인','OK')}</button>`);return}
   delete st.sessions[key];let got=0;const meant=s.turns.filter(x=>x.who==='me'&&x.valid).length;
   if(s.kind==='free'){
     if(s.topic==='housewarming'){got=complete('free','house:'+s.npc,[s.npc+' 집들이','Housewarming with '+s.npc]);if(!st.album.some(a=>a.k==='house'&&a.npc===s.npc))st.album.unshift({t:Date.now(),k:'house',npc:s.npc,eq:{...st.eq},av:{...st.av},line:s.turns.filter(x=>x.who==='me'&&x.valid).at(-1)?.t||''})}
@@ -117,9 +126,8 @@ function after(s,got,up){
   act.memNo=i=>{mem[i]=null;$('#m'+i).remove();if(!mem.some(Boolean)&&$('#mt'))$('#mt').remove()};act.memYes=i=>{st.memory.unshift({npc:s.npc,t:mem[i]});save();$('#m'+i).innerHTML=`<p>${L('기억할게요','I will remember')}</p>`};
   sheet(`<div class="ct gap"><h2>${got?'+'+usd(got):L('오늘의 연습 완료','Practice complete')}</h2><p>${got?L('영어로 말해서 번 돈이에요','You earned this by speaking English'):s.kind==='sit'&&!s.won?L('다음에 다시 이야기해 봐요','Let us try again another time'):L('같은 대화의 보상은 복습일에 다시 열려요','This chat pays again on its review day')}</p>${up.map(u=>`<p><b>${esc(upT[u])}</b></p>`).join('')}</div>${mem.length?`<div id="mt" class="gap"><h3>${esc(L(s.npc+'가 이 말을 기억해도 될까요?','May '+s.npc+' remember this?'))}</h3>${mem.map((m,i)=>`<div class="card gap" id="m${i}"><p>“${esc(m)}”</p><div class="row"><button class="btn l t grow" data-a="memNo:${i}">${L('아니요','No')}</button><button class="btn t grow" data-a="memYes:${i}">${L('기억해 줘요','Yes, remember')}</button></div></div>`).join('')}</div>`:''}<button class="btn w" data-a="close">${L('확인','OK')}</button>`);
 }
-async function finishRank(s){
-  let res=E.evaluate(s);
-  if(aiOn()){busy=true;render();try{const j=E.verify(s,await judge(s));if(j)res=j}catch{}busy=false}
+function finishRank(s){
+  const res=E.evaluate(s);
   const fb=E.feedback(s,res),live=s.mode==='live'&&s.rank===st.rank,ev=EVENTS[s.rank-1];
   st.history.unshift({t:Date.now(),rank:s.rank,npc:s.npc,mode:s.mode,pass:res.pass,total:res.total,src:res.src,fb,turns:s.turns.map(({id,who,t,ko})=>({id,who,t,ko}))});if(st.history.length>40)st.history.length=40;
   st.attempts[s.rank]=(st.attempts[s.rank]||0)+1;delete st.sessions[key];friend(s.npc,res.n>=3);
@@ -129,6 +137,14 @@ async function finishRank(s){
   const msg=res.pass?(s.mode==='practice'?L('연습에서 아주 좋았어요. 이제 초대에 응해 보세요.','That went very well. You are ready for the real invitation.'):L('멋진 시간이었어요.','What a lovely evening.')):goal?L(`다음엔 함께 ‘${goal.ko}’부터 이야기해 봐요.`,`Next time, let us start with this: ${goal.en.toLowerCase()}.`):L('다음엔 '+low[0]+'.','Next time, '+low[1]+'.');
   go('home');sheet(`<div class="ct gap"><img src="art/${s.npc}.webp" width="120" height="120" style="border-radius:50%;justify-self:center" alt=""><h2>${res.pass?L('즐거운 대화였어요','A lovely talk'):L('다음에 또 만나요','See you next time')}</h2><p>${esc(msg)}</p><p class="sm">${L('가진 돈과 물건은 그대로예요. 언제든 무료로 다시 만날 수 있어요.','Your money and belongings are safe. You can meet again for free.')}</p></div><button class="btn l w" data-a="hist:0">${L('대화 돌아보기','Look back at the chat')}</button><button class="btn w" data-a="close">${L('확인','OK')}</button>`);
 }
+// 스토리 마무리: 확인 문제 두 개를 풀면 보상을 받는다
+function storyEnd(s,k){const x=story(s.story),m0=st.money;storyQuiz(x,ok=>{s.fined=(s.fined||0)+Math.max(0,m0-st.money);
+  if(!ok){save();return go('english','story')}
+  delete st.sessions[k];const old=st.story[x.id],got=complete('story',x.id,[x.id+'화 '+x.ko,'Ep. '+x.id+' '+x.en],prize(x.id));st.story[x.id]={t:Date.now(),n:(old?old.n:0)+1,lines:s.lines};friend(x.npc,true);save();
+  const nx=x.id<100?story(x.id+1):null,last=x.id%10===0;place(x.scene);fx(last?'promo':got?'coin':'right');
+  app.innerHTML=`<div class="win"><p>${L(x.ch+'장 · '+CH[x.ch-1].ko,'Chapter '+x.ch+' · '+CH[x.ch-1].en)}</p><h1>${P([x.ko,x.en])}</h1><div class="arch"><img src="${bg(x.scene)}" alt=""></div><h2>${last?L(x.ch+'장을 마쳤어요!','Chapter '+x.ch+' complete!'):L('이야기를 깼어요!','Story complete!')}</h2><p style="font-size:1.4rem"><b class="num">${got?'+'+usd(got):L('복습 완료','Review done')}</b>${s.fined?`<br><span class="num" style="font-size:1rem">${L('틀려서 줄어든 돈','Lost to mistakes')} −${usd(s.fined)}</span>`:''}</p><p>“${esc(x.end[0])}”</p>${nx?`<button class="btn l w" data-a="stGo:${nx.id}">${L('다음 이야기: '+nx.ko,'Next: '+nx.en)}</button>`:`<p><b>${L('100편의 이야기를 모두 마쳤어요. 정말 멋진 인생이에요!','You finished all 100 stories. What a life!')}</b></p>`}<button class="lk" style="color:#fff" data-a="tab:english,story">${L('이야기 목록','Story list')}</button><button class="lk" style="color:#fff" data-a="tab:home">${L('집으로','Home')}</button></div>`})}
+export const playStory=(id,back)=>start('story:'+id,()=>createStory(id),back||'home');
+export const playBot=(npc,back)=>start('bot:'+npc,()=>createBot(npc),back||'home');
 // 진입 함수
 export const sit=(id,back)=>{const it=SITS.find(x=>x.id===id);start('sit:'+id,()=>E.create('sit',{item:it,variant:!!st.srs['sit:'+id]&&st.srs['sit:'+id].n%2===0,rank:st.rank,scene:{dress:'shop',gift:'shop',dir:'garden',taxi:'newyork',menu:'palace',allergy:'palace',compl:'palace',compla:'palace',art:'palace',refuse:'palace',flower:'room',sofa:'room',book:'room',phone:'room',meet:'cafe'}[id]||(id==='tea'?'room':'cafe')}),back)};
 act.sit=a=>{const[id,b]=a.split(',');closeSheet();sit(id,b)};

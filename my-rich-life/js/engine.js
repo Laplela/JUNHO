@@ -2,11 +2,13 @@
 import {EVENTS,NPCS} from './events.js';
 import {SITS,TOPICS} from './study.js';
 import {DICT,lookup} from './glossary.js';
+import {story} from './stories.js';
 
 export const words=t=>(t.toLowerCase().replace(/[’]/g,"'").match(/[a-z]+(?:'[a-z]+)?|\d+/g)||[]);
 export function sim(a,b){const A=new Set(words(a)),B=new Set(words(b));if(!A.size||!B.size)return 0;let n=0;for(const x of A)if(B.has(x))n++;return 2*n/(A.size+B.size)}
 const STOP=new Set('a an the i you he she it we they me my your our his her their is are am was were be been do does did to of in on at for with and or but so that this these those not no yes please very really can will would could should have has had just there here them us as by from if then than too also'.split(' '));
 const COMMON=new Set('mina jane like go went going good yes no ok okay hi hello thanks sure maybe really because home tv hike swim read walk watch sleep eat cook clean rest husband wife son daughter mother father sister brother kids children dog cat church school office park river mountain'.split(' '));
+export const addVocab=a=>{for(const w of a)COMMON.add(w)};
 const isWord=w=>/^\d+$/.test(w)||COMMON.has(w)||STOP.has(w)||!!(lookup(w)||{}).ko;
 
 // 의미 전달에 영향을 주는 대표 오류만 확인한다. [패턴, 고친 형태, 설명ko, 설명en]
@@ -125,7 +127,7 @@ function answered(S,q,t){ // 방금 답에서 이미 말한 내용은 다시 묻
   if(/^where\b.*(hike|walk)/i.test(q))return/\b(in|at|near|on) (the |my )?[a-z]+/i.test(t)&&!/^\W*i \w+ \w+ on \w+\W*$/i.test(t);
   return false;
 }
-function reaction(S,t,a){
+export function reaction(S,t,a){
   let en=[],ko=[],fq=null;const add=p=>{en.push(p[0]);ko.push(p[1])};
   if(a.asks)add(persona(t,S.npc));
   const used=S.used||(S.used=[]);
@@ -253,6 +255,7 @@ export function memories(S){
 }
 // 지금 질문에 어울리는 예문. 목표 질문은 대본 예문을, 이어지는 질문은 질문 종류에 맞는 말문을 보여 준다.
 export function hints(S){
+  if(S.kind==='story')return[story(S.story).b[Math.min(S.bi,3)].ex[0]];
   const it=itemOf(S);if(it&&!S.solo)return[it.ex];
   const q=S.cur;
   if(S.kind==='rank'){const g=EVENTS[S.rank-1].g[Math.min(S.gi,2)];if([g.q[0][0].replace('{npc}',S.npc),g.alt[0],g.s[0]].includes(q)||/saving it/.test(q))return g.ex}

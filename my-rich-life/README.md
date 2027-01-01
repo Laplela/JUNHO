@@ -30,16 +30,12 @@
 고친 뒤 `files.js`의 `VERSION` 숫자를 올려 다시 올리면, 이미 설치한 휴대폰에도 새 버전이 적용됩니다.
 새 파일을 추가했다면 `files.js`의 목록에도 적어 주세요.
 
-## 4. AI 대화 서버 연결 (선택)
+## 4. 대화 방식
 
-연결하지 않아도 게임 전체가 작동합니다. 기본 대화는 기기 안의 규칙 기반 엔진이 맡습니다.
-더 자유로운 대화와 정교한 평가를 원하면 `server/worker.js`를 Cloudflare Workers에 올리세요. API 사용료가 따로 발생합니다.
+AI 서비스는 쓰지 않습니다. 모든 대답은 미리 써 둔 대본에서 고릅니다. 사용료가 없고 인터넷이 끊겨도 대화가 됩니다.
 
-1. Cloudflare Workers에서 새 Worker를 만들고 `server/worker.js` 내용을 붙여 넣습니다.
-2. Settings → Variables and Secrets에 `ANTHROPIC_API_KEY`, `ACCESS_CODE`, `ALLOW_ORIGIN`을 비밀 값으로 넣습니다.
-3. 게임 설정 → AI 대화 서버에 Worker 주소와 접속 코드를 입력합니다.
-
-API 키는 게임 파일에 넣지 마세요. 접속 코드를 아는 사람은 이 서버를 쓸 수 있으니 가족끼리만 공유하고, Anthropic 콘솔에서 월 사용 한도를 정해 두세요.
+- 스토리 100편: `js/stories.js`
+- 자유 대화 봇의 예상 말과 답변, 낱말, 질문: `js/botdata.js`
 
 ## 5. 현재 버전에서 알아둘 점
 
