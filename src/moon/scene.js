@@ -73,7 +73,7 @@ export function plants(mats) {
 // 같은 모양을 구역마다 묶어 한 번에 그리고, 멀면 단순한 모양으로 바꾼다
 export class Flora {
   constructor(mats) { this.kinds = plants(mats); this.mats = mats; this.items = new Map(); this.G = new T.Group(); this.cells = []; }
-  add(k, x, y, z, s = 1, ry = 0) { const K = k + '|' + Math.floor(x / 70) + '|' + Math.floor(z / 70); if (!this.items.has(K)) this.items.set(K, []); this.items.get(K).push([x, y, z, s, ry]); }
+  add(k, x, y, z, s = 1, ry = 0) { const q = k === 'tuft' || k === 'daisy' ? 70 : 115, K = k + '|' + Math.floor(x / q) + '|' + Math.floor(z / q); if (!this.items.has(K)) this.items.set(K, []); this.items.get(K).push([x, y, z, s, ry]); }
   build() {
     const geo = {}, M = new T.Matrix4(), Q = new T.Quaternion(), V = new T.Vector3(), S = new T.Vector3(), up = new T.Vector3(0, 1, 0), small = new Set(['tuft', 'daisy']);
     for (const [K, L] of this.items) { const k = K.split('|')[0]; const g = geo[k] ||= [0, 1].map(l => { const b = this.kinds[k](l); return [...b.parts.keys()].map(m => [b.geo(m), this.mats[m]]); }); const cx = L.reduce((a, q) => a + q[0], 0) / L.length, cz = L.reduce((a, q) => a + q[2], 0) / L.length, lods = [0, 1].map(l => g[l].map(([ge, m]) => { const I = new T.InstancedMesh(ge, m, L.length); L.forEach(([x, y, z, s, ry], i) => I.setMatrixAt(i, M.compose(V.set(x, y, z), Q.setFromAxisAngle(up, ry), S.setScalar(s)))); I.computeBoundingSphere(); I.castShadow = !l && !small.has(k); I.receiveShadow = !l; I.visible = false; this.G.add(I); return I; })); this.cells.push({ x: cx, z: cz, lods, near: small.has(k) ? 45 : 85, far: small.has(k) ? 75 : k === 'pine' || k === 'round' || k === 'cyp' || k === 'blossom' ? 900 : 260 }); }
