@@ -9,6 +9,7 @@ import { Net, Account, Lobby, Finder, cleanId, goodId } from './account.js';
 import { Voice, HEAR } from './voice.js';
 import { Sound } from './sound.js';
 import { MOON } from './moon.js';
+import { Film } from './rec.js';
 
 const $ = id => document.getElementById(id), el = (t, c, x) => { const e = document.createElement(t); if (c) e.className = c; if (x != null) e.textContent = x; return e; };
 const store = { get: k => { try { return JSON.parse(localStorage.getItem('madang') || '{}')[k]; } catch { return undefined; } }, set: (k, v) => { try { const o = JSON.parse(localStorage.getItem('madang') || '{}'); o[k] = v; localStorage.setItem('madang', JSON.stringify(o)); } catch {} } };
@@ -153,6 +154,7 @@ function handle(m) {
   else if (m.t === 'state') {
     const o = people.get(m.p.id); if (!o) return; const { u, v, seat, go, dur, ts, m: mp, ...rest } = m.p, av = o.av, gr = o.gear, was = o.w || ''; Object.assign(o, rest); if (av !== o.av || gr !== o.gear) dress(o); nameTag(o); o.mp = mp; if (was !== (o.w || '')) { note(`${o.name} 님이 ${o.w ? MOON.name : '별빛마을'}로 갔어요.`); if (o.w) o.seat = -1; mark2(o); } if (o.w) { if (moon && mp) moon.take(o, mp); return; } move(o, m.p);
   } else if (m.t === 'chat') { const o = people.get(m.from); if (o && !blocked.has(o.id)) speak(o, m.text, m.dm); }
+  else if (m.t === 'act' && m.k === 'film') { const o = people.get(m.from); if (o) toast(`${o.name}님이 화면을 녹화하고 있어요.`, 4); }
   else if (m.t === 'act') { const o = people.get(m.from); if (o && !blocked.has(o.id) && !social(o, m.k, m.text)) act(o, m.k); }
   else if (m.t === 'moon') { if (moon && !blocked.has(m.from)) moon.recv(m.from, m.d); }
   else if (m.t === 'signal') { if (people.has(m.from) && !blocked.has(m.from)) voice.signal(m.from, m.data, me.id, ice); }
@@ -193,11 +195,12 @@ function keepMoon() { try { if (moon && me) sessionStorage.setItem('moon', JSON.
 setInterval(keepMoon, 4000);
 function lastMoon() { try { const k = JSON.parse(sessionStorage.getItem('moon')); return k && k.room === room && Date.now() - k.at < 9e5 ? k.m : null; } catch { return null; } } // 새로고침하거나 끊겼다 와도 있던 곳에서 이어 간다
 function shown() { for (const o of people.values()) mark2(o); }
+const film = new Film({ voice, sound, el, sheet, toast, tell, draw: () => drawActs(), name: () => moon ? '달빛마을' : '별빛마을' });
 async function goMoon(back) {
-  if (moon || going) return; going = true; keys.clear(); letGo(); const L = el('div'); L.id = 'load3'; L.innerHTML = '<div><b>달빛마을</b><p id="loadT">달빛마을을 여는 중…</p></div>'; document.body.append(L); await new Promise(r => setTimeout(r, 60));
+  if (moon || going) return; going = true; film.stop(); keys.clear(); letGo(); const L = el('div'); L.id = 'load3'; L.innerHTML = '<div><b>달빛마을</b><p id="loadT">달빛마을을 여는 중…</p></div>'; document.body.append(L); await new Promise(r => setTimeout(r, 60));
   try {
     const probe = document.createElement('canvas'); if (!probe.getContext('webgl2')) throw Object.assign(new Error('webgl'), { say: '이 기기는 3D 화면을 지원하지 않아 달빛마을에 갈 수 없어요.' });
-    const ready3 = await MOON.open({ $, el, store, toast, sheet, closeSheet, tell, voice, people, me: () => me, stick: () => stick, push, act: k => { if (k === 'sip') { act(me, 'sip'); tell({ t: 'act', k: 'sip' }); } else doAct(k); }, emotes: emoteSheet, log: logSheet, shop: () => shop('shop'), purse, bag: bagSheet, quality: () => quality, nameTag, blocked: id => blocked.has(id), talking: () => [...people.values()].some(o => voice.levelOf(o.id) > .02) });
+    const ready3 = await MOON.open({ $, el, store, toast, sheet, closeSheet, tell, voice, people, me: () => me, stick: () => stick, push, act: k => { if (k === 'sip') { act(me, 'sip'); tell({ t: 'act', k: 'sip' }); } else doAct(k); }, emotes: emoteSheet, log: logSheet, shop: () => shop('shop'), purse, bag: bagSheet, quality: () => quality, film: (c, o) => film.toggle(c, o), filming: () => film.on, nameTag, blocked: id => blocked.has(id), talking: () => [...people.values()].some(o => voice.levelOf(o.id) > .02) });
     if (!me) { ready3.dispose(); return; } if (me.seat >= 0) { const s = world.seats[me.seat]; [me.u, me.v] = world.uv(s.ax, s.ay + 6); me.seat = -1; me.go = (me.go || 0) + 1; me.dur = 0; } me.prop = ''; sound.play('none'); moon = ready3; document.body.classList.add('moon'); $('mapName').textContent = MOON.name; moon.enter(back); purse.daily(); shown(); push(); keepMoon(); toast(back ? '있던 곳에서 이어서 시작해요.' : '달빛마을이에요. 조이스틱으로 걷고, 끌어서 둘러보세요.', 5);
   } catch (e) { console.error(e); toast(e.say || '달빛마을을 열지 못했어요. 별빛마을에서 계속할 수 있어요.', 5); document.querySelectorAll('#c3,#hud3').forEach(x => x.remove()); document.body.classList.remove('moon'); } finally { going = false; L.classList.add('out'); setTimeout(() => L.remove(), 450); }
 }
@@ -229,14 +232,14 @@ const LINE = {
   face: '<circle cx="12" cy="12" r="9"/><path d="M8 14c1 1.800 2.400 2.700 4 2.700s3-.9 4-2.700M9 9.300v.4M15 9.300v.4"/>', wish: '<path d="M12 3l2.700 5.800 6.300.8-4.600 4.300 1.200 6.200L12 17l-5.600 3.100 1.200-6.200L3 9.600l6.300-.8z"/>',
   can: '<path d="M6 8h12l-1.500 13h-9zM5 8h14M12 8l1.500-5H17"/>', cup: '<path d="M5 10h11v5a5 5 0 0 1-5 5h-1a5 5 0 0 1-5-5zM16 11h1.500a2.500 2.500 0 0 1 0 5H16M8.500 3.500v3M12.500 3.500v3"/>',
   mallow: '<path d="M12 21c-3.500 0-6-2.300-6-5.500 0-4 4-5.500 4.500-10.500 3 1.500 4 4 3.800 6.300 1-.4 1.500-1.300 1.600-2.300 1.400 1.700 2.100 4 2.100 6.500 0 3.200-2.500 5.500-6 5.500z"/>', dance: '<circle cx="7" cy="18" r="2.700"/><circle cx="17" cy="16" r="2.700"/><path d="M9.700 18V6l10-2v12"/>',
-  log: '<path d="M4 5h16v11H11l-4.500 4v-4H4zM8 9h8M8 12h5"/>', bag: '<path d="M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2M9 12a3 3 0 0 0 6 0"/>', fold: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M15 5l-7 7 7 7"/>' }, svg = i => `<svg viewBox="0 0 24 24" aria-hidden="true">${LINE[i]}</svg>`;
-const SHORT = { sit: '앉기', stand: '일어서기', wave: '인사', face: '감정', wish: '소원', can: '음료', cup: '음료', mallow: '굽기', dance: '춤', log: '기록', bag: '상점', menu: '펼치기', fold: '숨기기' }, face2 = i => `${svg(i)}<span>${SHORT[i]}</span>`;
+  film: '<rect x="3" y="6.500" width="12.500" height="11" rx="2.500"/><path d="M15.500 11l5.500-3.500v9L15.500 13z"/>', stop: '<circle cx="12" cy="12" r="9"/><rect x="9" y="9" width="6" height="6" rx="1"/>', log: '<path d="M4 5h16v11H11l-4.500 4v-4H4zM8 9h8M8 12h5"/>', bag: '<path d="M5 8h14l1 12H4zM9 8V6a3 3 0 0 1 6 0v2M9 12a3 3 0 0 0 6 0"/>', fold: '<path d="M9 5l7 7-7 7"/>', menu: '<path d="M15 5l-7 7 7 7"/>' }, svg = i => `<svg viewBox="0 0 24 24" aria-hidden="true">${LINE[i]}</svg>`;
+const SHORT = { film: '녹화', stop: '녹화 멈춤', sit: '앉기', stand: '일어서기', wave: '인사', face: '감정', wish: '소원', can: '음료', cup: '음료', mallow: '굽기', dance: '춤', log: '기록', bag: '상점', menu: '펼치기', fold: '숨기기' }, face2 = i => `${svg(i)}<span>${SHORT[i]}</span>`;
 function fold(shut) { $('side').classList.toggle('shut', shut); $('fold').innerHTML = face2(shut ? 'menu' : 'fold'); $('fold').title = shut ? '버튼 펼치기' : '버튼 숨기기'; $('fold').setAttribute('aria-label', $('fold').title); $('fold').setAttribute('aria-expanded', !shut); store.set('shut', shut); }
 fold(!!store.get('shut')); $('fold').onclick = () => fold(!$('side').classList.contains('shut'));
 function drawActs() {
   if (moon) return moon.draw(); const b = $('acts'); b.replaceChildren(); if (!me) return; const add = (i, t, f, on) => { const x = el('button', on ? 'on' : ''); x.type = 'button'; x.title = t; x.setAttribute('aria-label', t); x.innerHTML = face2(i); x.onclick = f; b.append(x); };
   add(me.seat >= 0 ? 'stand' : 'sit', me.seat >= 0 ? (world.seats[me.seat].sit ? '일어서기' : '무대에서 나오기') : '앉기', sitToggle, me.seat >= 0); add('wave', '인사', () => doAct('wave')); add('face', '감정 표현', emoteSheet);
-  for (const [k, n] of ACTS[mapId] || []) add(k, PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('bag', '상점과 인벤토리', () => shop('shop')); add('log', '대화 기록', logSheet);
+  for (const [k, n] of ACTS[mapId] || []) add(k, PROPS.has(k) && me.prop === k ? '내려놓기' : n, () => doAct(k), PROPS.has(k) && me.prop === k); add('bag', '상점과 인벤토리', () => shop('shop')); add('log', '대화 기록', logSheet); add(film.on ? 'stop' : 'film', film.on ? '녹화 멈추기' : '화면 녹화', () => film.toggle(cv), film.on);
 }
 
 

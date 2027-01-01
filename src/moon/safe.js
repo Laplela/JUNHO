@@ -2,7 +2,7 @@
 import * as T from 'three';
 import { lerp, clamp, Batch } from './kit.js';
 // 이 기구는 무엇으로 몸을 지키나
-export const KIND = { coaster: 'bar', spin: 'bar', drop: 'over', viking: 'lap', cup: 'lap', wheel: 'lap', cable: 'lap', train: 'lap', flume: 'lap', carousel: 'belt', slide: 'belt', yacht: 'vest', raft: 'vest' };
+export const KIND = { coaster: 'bar', spin: 'bar', drop: 'over', viking: 'lap', cup: 'lap', wheel: 'lap', cable: 'lap', train: 'lap', flume: 'lap', carousel: 'belt', slide: 'belt', yacht: 'vest', raft: 'vest', capsule: 'cap' };
 export const WORN = { belt: '안전벨트', vest: '구명조끼' };
 export const gearOf = c => c.type === 'bike' ? '' : c.type === 'boat' ? 'vest' : 'belt';
 // 자리마다 안전바를 단다. 올라가 있다가 출발 15초 전에 내려온다
@@ -13,7 +13,7 @@ export function fit(rides, mats) {
   for (const q of rides) { q.safe = KIND[q.kind] || 'lap'; q.lock = 0; q.lk = []; if (q.safe !== 'lap' && q.safe !== 'over') continue; for (const s of q.seats) { const g = (q.safe === 'lap' ? lap : over).clone(); g.position.set(0, q.safe === 'lap' ? -.02 : .88, q.safe === 'lap' ? -.1 : -.16); s.add(g); q.lk.push(g); } }
 }
 // t는 출발 시각에서 잰 초. 도착해 멈추면 다시 올라간다
-export const shut = (q, t) => t > -15 && t < q.run - .3;
+export const shut = (q, t) => t > (q.shut ?? -15) && t < q.run - .3;
 export function locks(rides, state, C, dt) {
   for (const q of rides) { const want = shut(q, state(q)) ? 1 : 0; q.lock += clamp(want - q.lock, -dt / 1.1, dt / 1.3); if (!q.lk.length) continue; const d = Math.hypot(q.gate[0] - C.x, q.gate[2] - C.z), on = d < 70 || want && d < 260, k = q.lock * q.lock * (3 - 2 * q.lock), a = lerp(q.safe === 'lap' ? -1.2 : -2, 0, k); for (const g of q.lk) { g.visible = on; g.rotation.x = a; } }
 }

@@ -1,31 +1,42 @@
 // 섬의 땅 모양, 길, 부딪히는 것. 화면과 자동차와 사람이 모두 이 높이를 쓴다
 import { clamp, lerp, smooth, noise, fbm } from './kit.js';
-export const X0 = -330, Z0 = -540, CELL = 3, NX = 304, NZ = 292;
+export const X0 = -330, Z0 = -540, CELL = 3, NX = 344, NZ = 292;
 export const PEAK = { x: -65, z: -310, r: 188, h: 76 };
 export const PLAZA = { x: 0, z: 0, y: 6 }, PARK = { x: 262, z: -42, y: 4.6 };
-const COAST = [[-205, 60], [-212, -20], [-205, -100], [-238, -160], [-285, -230], [-300, -320], [-262, -420], [-170, -490], [-50, -512], [60, -484], [130, -410], [180, -320], [220, -245], [245, -180], [262, -140], [325, -136], [400, -142], [470, -136], [522, -98], [536, -30], [534, 40], [532, 120], [512, 190], [440, 214], [366, 208], [334, 168], [322, 112], [314, 72], [296, 56], [250, 52], [206, 56], [196, 92], [212, 135], [182, 188], [110, 216], [20, 242], [-60, 236], [-120, 252], [-165, 290], [-206, 276], [-203, 228], [-172, 186], [-186, 120]];
+const COAST = [[-205, 60], [-212, -20], [-205, -100], [-238, -160], [-285, -230], [-300, -320], [-262, -420], [-170, -490], [-50, -512], [60, -484], [124, -424], [150, -476], [212, -512], [300, -520], [400, -524], [520, -527], [618, -512], [676, -456], [684, -376], [644, -304], [564, -264], [470, -256], [392, -264], [304, -284], [244, -279], [212, -262], [226, -238], [245, -180], [262, -140], [325, -136], [400, -142], [480, -136], [560, -130], [582, -92], [585, 0], [584, 120], [578, 192], [548, 212], [440, 216], [366, 208], [334, 168], [322, 112], [314, 72], [296, 56], [250, 52], [206, 56], [196, 92], [212, 135], [182, 188], [110, 216], [20, 242], [-60, 236], [-120, 252], [-165, 290], [-206, 276], [-203, 228], [-172, 186], [-186, 120]];
 const curve = (P, step, closed) => { const n = P.length, out = [], g = i => closed ? P[(i + n) % n] : P[clamp(i, 0, n - 1)]; for (let i = 0; i < (closed ? n : n - 1); i++) { const a = g(i - 1), b = g(i), c = g(i + 1), d = g(i + 2), k = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / step)); for (let j = 0; j < k; j++) { const t = j / k, t2 = t * t, t3 = t2 * t, f = q => .5 * (2 * b[q] + (c[q] - a[q]) * t + (2 * a[q] - 5 * b[q] + 4 * c[q] - d[q]) * t2 + (3 * b[q] - a[q] - 3 * c[q] + d[q]) * t3); out.push([f(0), f(1)]); } } if (!closed) out.push([...P[n - 1]]); return out; };
 const arm = (off) => { const o = []; for (let i = 0; i <= 18; i++) { const a = (125 + off + i * 25) * Math.PI / 180, r = lerp(176, 40, i / 18); o.push([PEAK.x + r * Math.cos(a), PEAK.z + r * Math.sin(a)]); } return o; };
 const LOOP = [...arm(0), [PEAK.x, PEAK.z], ...arm(180).slice(3).reverse(), [94, -330], [97, -360], [112, -380], [134, -376], [146, -350], [147, -305], [156, -248], [180, -190], [190, -130], [178, -74], [172, -14], [160, 44], [134, 86], [98, 122], [60, 160], [10, 186], [-50, 187], [-98, 174], [-118, 130], [-113, 70], [-107, 10], [-112, -60], [-130, -112], [-152, -146]];
 // 고른 자리: x, z, 반지름, 높이, 이어지는 폭
 const FLAT = [[0, 0, 46, 6, 22], [268, -42, 78, 4.6, 12], [165, 128, 30, 3, 14], [120, -238, 34, 13, 24], [0, 128, 34, 6, 16], [-65, -310, 50, 76, 10], [-178, 264, 17, 10, 10], [-60, 52, 20, 6, 12], [90, -14, 34, 6, 18], [135, -6, 28, 5.5, 14], [-134, -10, 9, 4.6, 8], [-134, 50, 9, 4.6, 8]];
-// 고른 네모 땅: 놀이공원 동쪽과 물놀이장
-const RECT = [[108, -44, 162, 29, 5.5, 7], [318, -116, 512, 36, 4.6, 14], [334, 40, 512, 194, 4.6, 12]];
-// 물놀이장의 물: [x0, z0, x1, z1, 물 높이, 깊이, 이름]. 땅을 파서 만들고 수영할 수 있다
-export const POOLS = [[408, 112, 498, 176, 4.3, 1.7, 'wave'], [350, 132, 378, 166, 4.35, 1.45, 'indoor'], [384, 62, 500, 70, 4.35, 1.3, 'lazy'], [384, 94, 500, 102, 4.35, 1.3, 'lazy'], [384, 70, 392, 94, 4.35, 1.3, 'lazy'], [492, 70, 500, 94, 4.35, 1.3, 'lazy'], [346, 72, 372, 96, 4.35, 1.5, 'splash']];
+// 고른 네모 땅: 놀이공원 동쪽, 물놀이장, 골프장, 스키장 아래 마을
+const RECT = [[108, -44, 162, 29, 5.5, 7], [318, -116, 568, 36, 4.6, 12], [334, 40, 568, 200, 4.6, 12], [194, -490, 338, -314, 9, 15], [350, -338, 424, -284, 9, 13]];
+// 스키장 비탈: 아래(a)에서 꼭대기(b)까지. 아래쪽 1/4은 초보 코스로 완만하다
+export const SLOPE = { a: [404, -322], b: [566, -448], lo: 9, hi: 80, w: 24, L: Math.hypot(162, 126) };
+export const onSlope = (x, z) => { const { a, b, L } = SLOPE, dx = (b[0] - a[0]) / L, dz = (b[1] - a[1]) / L, u = ((x - a[0]) * dx + (z - a[1]) * dz) / L, s = (x - a[0]) * -dz + (z - a[1]) * dx; return [u, s]; };
+export const slopeH = u => { u = clamp(u); return SLOPE.lo + (SLOPE.hi - SLOPE.lo) * (u < .28 ? .11 * (u / .28) ** 1.25 : .11 + .89 * (.82 * (u - .28) / .72 + .18 * smooth(.28, 1, u))); };
+// 눈이 쌓인 정도 0~1
+export const snowAt = (x, z) => { if (x < 335 || z > -250) return 0; const [u, s] = onSlope(x, z), e = Math.hypot(s, Math.max(0, -u, u - 1) * SLOPE.L); return Math.max(1 - smooth(70, 105, e), (1 - smooth(0, 16, Math.max(352 - x, 0, x - 424, -338 - z, z + 282))) * .999); };
+// 물놀이장의 물: [x0, z0, x1, z1, 물 높이, 깊이, 이름, 둥근 고리(가운데 x, z, 바깥 반지름 a, b, 안쪽 반지름 a, b)]. 땅을 파서 만들고 수영할 수 있다
+export const RING = [442, 82, 59, 21, 50.5, 12.5];
+export const POOLS = [[408, 112, 498, 176, 4.3, 2, 'wave'], [350, 132, 378, 166, 4.35, 1.6, 'indoor'], [383, 61, 501, 103, 4.35, 1.3, 'lazy', RING], [346, 72, 372, 96, 4.35, 1.5, 'splash'], [518, 52, 547, 80, 4.35, 4.2, 'dive'], [514, 100, 528, 166, 4.35, 1.35, 'land'], [282, -420, 308, -396, 8.7, 1.5, 'pond', [295, -408, 12.5, 11.5, 0, 0]]];
+const inP = (p, x, z, e = 0) => { if (!(x > p[0] - e && x < p[2] + e && z > p[1] - e && z < p[3] + e)) return false; const q = p[7]; if (!q) return true; const u = x - q[0], w = z - q[1]; return (u / (q[2] + e)) ** 2 + (w / (q[3] + e)) ** 2 < 1 && (q[4] <= e || (u / (q[4] - e)) ** 2 + (w / (q[5] - e)) ** 2 > 1); };
+// 그 자리의 물 깊이. 파도풀은 바닷가처럼 서쪽에서 들어가며 점점 깊어진다
+const depP = (p, x) => p[6] === 'wave' ? .06 + (p[5] - .06) * clamp((x - p[0] - 1) / 46) : p[5];
 export class Land {
   constructor() {
-    this.h = new Float32Array(NX * NZ); this.coast = curve(COAST, 6, true); this.d = new Float32Array(NX * NZ); this.kind = new Uint8Array(NX * NZ); this.cells = new Map(); this.decks = []; this.roads = [];
+    this.h = new Float32Array(NX * NZ); this.coast = curve(COAST, 6, true); this.d = new Float32Array(NX * NZ); this.kind = new Uint8Array(NX * NZ); this.cells = new Map(); this.decks = []; this.over = []; this.roads = [];
     for (let j = 0, i = 0; j < NZ; j++) for (let k = 0; k < NX; k++, i++) { const x = X0 + k * CELL, z = Z0 + j * CELL; this.h[i] = this.raw(x, z, this.d[i] = this.shore(x, z)); }
     this.main = this.road(LOOP, 4.3, true, 'main'); this.town = this.road([[-111, 36], [-86, 43], [-62, 56], [-48, 78], [-42, 108], [-44, 145], [-47, 186]], 3.6, false, 'town'); this.cape = this.road([[-104, 172], [-132, 204], [-152, 232], [-166, 250]], 3.4, false, 'cape');
-    this.bike = this.road([[-132, -100], [-133, -50], [-131, 0], [-133, 50], [-138, 105], [-140, 150], [-150, 186], [-160, 214], [-168, 244]], 1.7, false, 'bike'); this.trail = this.road([[-6, -42], [-14, -84], [-28, -122], [-66, -150], [-98, -178], [-62, -204], [-96, -232], [-62, -252], [-65, -268]], 1.3, false, 'trail'); this.walk = this.road([[-46, 0], [-76, -4], [-131, -6]], 2, false, 'walk'); this.south = this.road([[0, 44], [-3, 72], [0, 96]], 2, false, 'walk'); this.dock = this.road([[100, 10], [130, 50], [150, 100]], 2, false, 'walk'); this.camp = this.road([[60, -34], [80, -90], [96, -150], [112, -206]], 1.6, false, 'trail'); this.street = this.road([[44, -4], [90, -14], [140, -10], [192, -30]], 4.6, false, 'street'); this.water = this.road([[184, 16], [206, 32], [236, 41], [280, 43], [318, 50], [344, 62]], 2.4, false, 'walk');
-    for (const p of POOLS) { const e = CELL * 1.05; for (let j = Math.ceil((p[1] - e - Z0) / CELL); j <= (p[3] + e - Z0) / CELL; j++) for (let k = Math.ceil((p[0] - e - X0) / CELL); k <= (p[2] + e - X0) / CELL; k++) this.h[j * NX + k] = Math.min(this.h[j * NX + k], p[4] - p[5] - .25); }
+    this.bike = this.road([[-132, -100], [-133, -50], [-131, 0], [-133, 50], [-138, 105], [-140, 150], [-150, 186], [-160, 214], [-168, 244]], 1.7, false, 'bike'); this.trail = this.road([[-6, -42], [-14, -84], [-28, -122], [-66, -150], [-98, -178], [-62, -204], [-96, -232], [-62, -252], [-65, -268]], 1.3, false, 'trail'); this.walk = this.road([[-46, 0], [-76, -4], [-131, -6]], 2, false, 'walk'); this.south = this.road([[0, 44], [-3, 72], [0, 96]], 2, false, 'walk'); this.dock = this.road([[100, 10], [130, 50], [150, 100]], 2, false, 'walk'); this.camp = this.road([[60, -34], [80, -90], [96, -150], [112, -206]], 1.6, false, 'trail'); this.street = this.road([[44, -4], [90, -14], [140, -10], [192, -30]], 4.6, false, 'street'); this.resort = this.road([[147, -305], [176, -303], [214, -301], [268, -303], [318, -306], [350, -302], [366, -299]], 3.8, false, 'town'); this.water = this.road([[184, 16], [206, 32], [236, 41], [280, 43], [318, 50], [344, 62]], 2.4, false, 'walk');
+    for (const p of POOLS) { const e = CELL * 1.05, e2 = p[7] ? 2.2 : e; for (let j = Math.ceil((p[1] - e - Z0) / CELL); j <= (p[3] + e - Z0) / CELL; j++) for (let k = Math.ceil((p[0] - e - X0) / CELL); k <= (p[2] + e - X0) / CELL; k++) if (inP(p, X0 + k * CELL, Z0 + j * CELL, e2)) this.h[j * NX + k] = Math.min(this.h[j * NX + k], p[4] - p[5] - .25); }
   }
   shore(x, z) { const C = this.coast, n = C.length; let best = 1e9, inside = false; for (let i = 0, j = n - 1; i < n; j = i++) { const [ax, az] = C[j], [bx, bz] = C[i], dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)), ex = x - ax - dx * t, ez = z - az - dz * t; best = Math.min(best, ex * ex + ez * ez); if ((az > z) !== (bz > z) && x < (bx - ax) * (z - az) / (bz - az) + ax) inside = !inside; } return Math.sqrt(best) * (inside ? 1 : -1); }
   beach(x, z) { return x < -90 ? smooth(-128, -100, z) * (1 - smooth(120, 150, z)) : 0; }
   raw(x, z, d) {
     const B = this.beach(x, z), jag = (noise(x * .07, z * .07) - .5) * 9 * (1 - B); if (d < 0) { const a = -d; return -lerp(Math.min(15, a * .33), Math.min(13, a * .062), B) - .05; } const e = d + jag * smooth(0, 8, d);
     let y = lerp(clamp(e * .62, 0, 5 + noise(x * .03, z * .03) * 2), Math.min(3.1, d * .05) + smooth(58, 84, d) * 2.6, B);
+    if (x > 330 && z < -240) { const [u, s] = onSlope(x, z), e = Math.hypot(s, Math.max(0, -u, u - 1) * SLOPE.L), k = 1 - smooth(SLOPE.w, 92, e); y = Math.max(y, lerp(y, slopeH(u), k) + (fbm(x * .05, z * .05) - .5) * 7 * smooth(SLOPE.w, 50, e) * smooth(8, 30, d)) * smooth(0, 26, d); }
     const r = Math.hypot(x - PEAK.x, z - PEAK.z) / PEAK.r, t = clamp(1 - r), m = PEAK.h * Math.min(1, t * 1.30) ** 1.12, hill = 17 * smooth(-50, -150, z) * smooth(0, 45, x) * (1 - smooth(150, 200, x)) + 5 * smooth(-60, -160, z);
     y += Math.max(m, hill * (1 - t)) * smooth(0, 34, d) + (fbm(x * .045, z * .045) - .5) * (3 + 13 * t) * smooth(6, 40, d) * (1 - B);
     for (const [fx, fz, fr, fy, fb] of FLAT) { const q = Math.hypot(x - fx, z - fz); if (q < fr + fb) y = lerp(fy, y, smooth(fr, fr + fb, q)); }
@@ -33,7 +44,8 @@ export class Land {
     return y;
   }
   // 물 높이: 바다는 0, 물놀이장 안은 그 물의 높이
-  pool(x, z) { if (x < 340 || z < 58 || z > 180) return null; for (const p of POOLS) if (x > p[0] && x < p[2] && z > p[1] && z < p[3]) return p; return null; }
+  pool(x, z) { if (x < 280) return null; for (const p of POOLS) if (inP(p, x, z)) return p; return null; }
+  dep(x, z) { const p = this.pool(x, z); return p ? depP(p, x) : 0; }
   surf(x, z) { return this.pool(x, z)?.[4] ?? 0; }
   grid(x, z) { const u = clamp((x - X0) / CELL, 0, NX - 1.001), w = clamp((z - Z0) / CELL, 0, NZ - 1.001), i = u | 0, j = w | 0, a = u - i, b = w - j, k = j * NX + i, h = this.h; return a + b < 1 ? h[k] + (h[k + 1] - h[k]) * a + (h[k + NX] - h[k]) * b : h[k + NX + 1] + (h[k + NX] - h[k + NX + 1]) * (1 - a) + (h[k + 1] - h[k + NX + 1]) * (1 - b); }
   road(P, w, closed, kind) {
@@ -47,9 +59,9 @@ export class Land {
     const cells = this.rc ||= new Map(); R.p.forEach((q, i) => { const a = Math.floor(q.x / 8), b = Math.floor(q.z / 8); for (let j = -1; j < 2; j++) for (let k = -1; k < 2; k++) { const K = (a + k) * 4096 + b + j; if (!cells.has(K)) cells.set(K, []); cells.get(K).push(R, i); } }); return R;
   }
   onRoad(x, z, pad = .25, only) { const L = this.rc?.get(Math.floor(x / 8) * 4096 + Math.floor(z / 8)); if (!L) return null; let best = null, bd = 1e9; for (let i = 0; i < L.length; i += 2) { const R = L[i]; if (only && R.kind !== only) continue; const q = R.p[L[i + 1]], d = (x - q.x) ** 2 + (z - q.z) ** 2, k = d + R.id * 1e-3 + (R.kind === 'main' ? 0 : 6); if (d < (R.w + pad + 1.6) ** 2 && k < bd) { const side = (x - q.x) * -q.tz + (z - q.z) * q.tx; if (Math.abs(side) > R.w + pad) continue; bd = k; best = { R, i: L[i + 1], side }; } } if (!best) return null; const { R, i } = best, q = R.p[i], along = (x - q.x) * q.tx + (z - q.z) * q.tz, m = R.closed ? (i + (along > 0 ? 1 : -1) + R.n) % R.n : clamp(i + (along > 0 ? 1 : -1), 0, R.n - 1), o = R.p[m], l = Math.hypot(o.x - q.x, o.z - q.z) || 1; best.y = lerp(q.y, o.y, clamp(Math.abs(along) / l)); return best; }
-  deck(x0, z0, x1, z1, y, o = {}) { const d = { x0, z0, x1, z1, y, ...o }; this.decks.push(d); return d; }
+  deck(x0, z0, x1, z1, y, o = {}) { const d = { x0, z0, x1, z1, y, ...o }; this.decks.push(d); if (d.over) this.over.push(d); return d; }
   // from: 지금 높이. 다리나 갑판 아래에서 위로 튀어 오르지 않게 한다
-  at(x, z, from = 1e9) { const r = this.onRoad(x, z), pw = this.pool(x, z); if (pw) return pw[4] - pw[5]; let y = this.grid(x, z); if (r) y = Math.max(y, r.y); for (const d of this.decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) { const t = d.y1 == null ? d.y : lerp(d.y, d.y1, d.ax === 'x' ? (x - d.x0) / (d.x1 - d.x0) : (z - d.z0) / (d.z1 - d.z0)); if (from > t - .75 && t > y) y = t; } return y; }
+  at(x, z, from = 1e9) { const r = this.onRoad(x, z), pw = this.pool(x, z); let y = pw ? pw[4] - depP(pw, x) : this.grid(x, z); if (r && !pw) y = Math.max(y, r.y); for (const d of pw ? this.over : this.decks) if (x >= d.x0 && x <= d.x1 && z >= d.z0 && z <= d.z1) { const t = d.y1 == null ? d.y : lerp(d.y, d.y1, d.ax === 'x' ? (x - d.x0) / (d.x1 - d.x0) : (z - d.z0) / (d.z1 - d.z0)); if (from > t - .75 && t > y) y = t; } return y; }
   slope(x, z) { return Math.hypot(this.grid(x + 2, z) - this.grid(x - 2, z), this.grid(x, z + 2) - this.grid(x, z - 2)) / 4; }
   // 부딪히는 것: 원(r) 또는 상자(hx,hz,ry)
   solid(o) { const R = o.r || Math.hypot(o.hx, o.hz); o.R = R; for (let a = Math.floor((o.x - R - 2) / 10); a <= Math.floor((o.x + R + 2) / 10); a++) for (let b = Math.floor((o.z - R - 2) / 10); b <= Math.floor((o.z + R + 2) / 10); b++) { const K = a * 4096 + b; if (!this.cells.has(K)) this.cells.set(K, []); this.cells.get(K).push(o); } return o; }
