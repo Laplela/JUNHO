@@ -35,7 +35,7 @@ export function rush(uT, U, v, soft = 0, end = 999) {
 void main(){float y=q.y-mod(uT*uV,400.);
  float a=texture2D(uN,vec2(q.x*.55+.1,y*.045)).g,b=texture2D(uN,vec2(q.x*1.3+.4,(y-mod(uT*uV*.35,400.))*.1)).r,d=texture2D(uN,vec2(q.x*2.6,(y-mod(uT*uV*.6,400.))*.22)).b;
  float st=smoothstep(.54,.78,a*.5+b*.35+d*.22),e=min(q.x,1.-q.x),eg=1.-smoothstep(.02,.13,e+(b-.5)*.1);
- ${soft ? 'float al=clamp(st*1.1+.15,0.,1.)*smoothstep(0.,.22,e)*smoothstep(0.,.5,q.y)*(1.-smoothstep(1.1,1.9,q.y));vec3 c=vec3(.93,.99,1.);' : 'float w=clamp(st*.85+eg*.8,0.,1.);vec3 c=mix(mix(vec3(.05,.56,.82),vec3(.22,.78,.95),d),vec3(.95,1.,1.),w);float al=(.74+.24*w)*smoothstep(0.,.03,e+.012)*(1.-smoothstep(' + (end - 2.5).toFixed(1) + ',' + end.toFixed(1) + ',q.y));'}
+ ${soft === 2 ? 'float f2=smoothstep(.34,.62,a*.35+b*.4+d*.35),top=smoothstep(1.15,1.7,q.y+(d-.5)*.9);float al=(.3+.7*f2)*(1.-top)*smoothstep(.2,.45,q.y);vec3 c=mix(vec3(.62,.90,.97),vec3(1.),f2);' : soft ? 'float al=clamp(st*1.1+.15,0.,1.)*smoothstep(0.,.22,e)*smoothstep(0.,.5,q.y)*(1.-smoothstep(1.1,1.9,q.y));vec3 c=vec3(.93,.99,1.);' : 'float w=clamp(st*.85+eg*.8,0.,1.);vec3 c=mix(mix(vec3(.05,.56,.82),vec3(.22,.78,.95),d),vec3(.95,1.,1.),w);float al=(.74+.24*w)*smoothstep(0.,.03,e+.012)*(1.-smoothstep(' + (end - 2.5).toFixed(1) + ',' + end.toFixed(1) + ',q.y));'}
  gl_FragColor=vec4(c*uK*1.3,al*.95);
  #include <tonemapping_fragment>
  #include <colorspace_fragment>

@@ -31,7 +31,7 @@ export class Say {
   }
   hush() { clearTimeout(this.w); this.until = 0; this.show(''); try { this.syn?.cancel(); } catch {} }
   // 탔을 때
-  board(q, t) { this.q = q; this.last = t; const L = A[q.look || q.kind]; if (L) this.say(t > -17 ? `${q.name}에 탔어요. ${q.lie ? '벽에 기대고 팔과 다리를 X자로 꼬아 주세요.' : '자리에 바르게 앉아 주세요.'}` : L.on, true); }
+  board(q, t, fee = 0) { this.q = q; this.last = t; const L = A[q.look || q.kind]; if (L) this.say(t > -17 ? `${q.name}에 탔어요.${fee ? ` 이용료는 ${fee.toLocaleString()}원입니다.` : ''} ${q.lie ? '벽에 기대고 팔과 다리를 X자로 꼬아 주세요.' : '자리에 바르게 앉아 주세요.'}` : `${L.on}${fee ? ` 이용료는 ${fee.toLocaleString()}원입니다.` : ''}`, true); }
   // 출발 전 안내: 30초 전, 15초 전, 5초 전. 모두 같은 시각표로 돌아서 같이 탄 사람은 같은 말을 듣는다
   pre(q, t) { const L = A[q.look || q.kind]; if (!L || this.q !== q) return; for (const [at, s] of [[-30, `${q.name}, 30초 뒤에 출발할 예정입니다.`], [-15, L.shut || '안전바가 내려옵니다. 손을 위로 올려 주세요. 직원들이 한 분씩 확인하겠습니다.'], [-6.4, '확인을 마쳤습니다. 곧 출발합니다!']]) if (this.last < at && t >= at && t < at + 1.5) this.say(s); this.last = t; }
   end(q) { const L = A[q.look || q.kind]; if (L) this.say(L.end, true); this.q = null; }
