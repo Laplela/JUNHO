@@ -378,6 +378,7 @@ $('set').onclick = () => sheet('설정', b => { const sc = el('button', '', '소
   const seg = (title, opts, cur, f) => { b.append(el('b', 'cap', title)); const r = el('div', 'seg'); opts.forEach(([k, n]) => { const x = el('button', k === cur ? 'on' : '', n); x.onclick = () => { f(k); r.querySelectorAll('button').forEach(y => y.classList.toggle('on', y === x)); }; r.append(x); }); b.append(r); }; seg('그래픽', [['auto', '자동'], ['high', '높음'], ['low', '낮음']], quality, k => { quality = k; store.set('q', k); lvl = k === 'low' ? 2 : 0; if (moon) return moon.setLevel(k); resize(); focus(); });
   if (moon) seg('하늘 빛 (내 화면만, 다음 시간대까지)', [['day', '낮'], ['dusk', '노을']], moon.tod, k => moon.setTime(k));
   if (moon) seg('멀미 줄이기', [[false, '끄기'], [true, '켜기']], !!store.get('calm'), k => store.set('calm', k));
+  seg('발열과 배터리', [['cool', '시원하게'], ['auto', '균형'], ['high', '선명하게']], quality === 'low' ? 'cool' : quality, k => { quality = k; store.set('q', k); moon?.setLevel(k); toast({ cool: '가장 시원하게 그려요. 배터리도 오래 가요.', auto: '빠르게 움직일 때만 부드럽게 그려요.', high: '가장 선명해요. 대신 휴대폰이 뜨거워질 수 있어요.' }[k]); });
   seg('조이스틱', [[true, '보이기'], [false, '숨기기']], !pad.classList.contains('off'), padShow);
   const o = el('button', '', '방에서 나가기'); o.style.marginTop = '10px'; o.onclick = () => leave(); b.append(o);
 });
@@ -474,7 +475,7 @@ function pins(now) {
   const m = world.map, L = [...(m.doors || []), ...(m.back ? [['plaza', ...m.spawn, '별빛 광장']] : [])], i = ICON.pin; for (const [, x, y, n] of L) { const k = far(); g.save(); g.translate(x, y); g.scale(k, k); g.translate(-x, -y); const b = Math.abs(Math.sin(now * 2.4 + x)) * 6; g.fillStyle = 'rgba(255,120,170,.28)'; g.beginPath(); g.ellipse(x, y, 17 - b * .6, 6.5 - b * .2, 0, 0, 7); g.fill(); if (i.complete && i.naturalWidth) g.drawImage(i, x - 15, y - 36 - b, 30, 30); g.font = '700 12.5px system-ui,sans-serif'; g.textAlign = 'center'; g.lineWidth = 4; g.lineJoin = 'round'; g.strokeStyle = 'rgba(28,14,48,.85)'; g.strokeText(n, x, y + 17); g.fillStyle = '#fff1dd'; g.fillText(n, x, y + 17); g.restore(); }
 }
 function frame(t) {
-  requestAnimationFrame(frame); const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden || moon) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
+  requestAnimationFrame(frame); if (t - last < (quality === 'high' ? 11 : 28)) return; const raw = (t - last) / 1000, dt = Math.min(.06, Math.max(.001, raw)); last = t; if (!world.map || document.hidden || moon) return; const now = t / 1000, low = lvl > 1; world.beat *= Math.exp(-6 * dt); const loud = Math.max(0, ...all().map(o => o.talk)); if (loud > world.beat) world.beat = loud;
   if (me) { steer(); for (const o of all()) place(o, dt, now); } else { want.x = MW() / 2 + Math.sin(now * .12) * MW() * .08; want.y = MH() * .5; } follow(dt);
   g.setTransform(cam.z * dpr, 0, 0, cam.z * dpr, (vw / 2 - cam.x * cam.z) * dpr, (vh / 2 - cam.y * cam.z) * dpr); g.fillStyle = '#150a28'; g.fillRect(ux(0), uy(0), vw / cam.z, vh / cam.z); world.under(g, now, low);
   if (mark) { const k = 1 + Math.sin(now * 6) * .1; g.strokeStyle = '#fff1dd'; g.lineWidth = 3; g.beginPath(); g.ellipse(mark.x, mark.y, 15 * k, 6.5 * k, 0, 0, 7); g.stroke(); }
