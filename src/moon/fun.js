@@ -6,7 +6,8 @@ import { haunt, arcade } from './play.js';
 import { resort } from './sport.js';
 import { street } from './street.js';
 import { cafe } from './cafe.js';
-import { hospital, bath, stage, sky } from './care.js';
+import { hospital, stage, sky } from './care.js';
+import { sauna as bath } from './sauna.js';
 const PI = Math.PI, V = (x, y, z) => new T.Vector3(x, y, z), PINK = '#f09ab4', MINT = '#8fd0c0', YEL = '#f7ce72', SKY = '#9cc3ec', CREAM = '#fff6e8', ROSE = '#e77f9b';
 export { FOOD } from '../food.js';
 export async function fun(L, mats, pk, pl, crowd, step, uT, U) {
@@ -133,7 +134,7 @@ export async function fun(L, mats, pk, pl, crowd, step, uT, U) {
   /* ---------- 마을 카페: 초승달 커피도 안으로 들어간다 ---------- */
   { const C = { T, L, K, mats, loc, hall, crowd, shop, seat, zone, S: () => S, zoneG: () => Z.g, ticker: o => tickers.push(o) }; if (pl.cafe) cafe(C, 'moon', ...pl.cafe, 11.5, 9.5); for (const q of pl.lots) cafe(C, ...q); await step('카페 거리'); }
 
-  const jobs = street({ L, K, mats, loc, hall, crowd, shop, seat, tree, lampP, lampAt, bench, obj, table, pl, zone, S: () => S, zoneG: () => Z.g, ticker: o => tickers.push(o) }); const CX = { L, K, mats, loc, hall, crowd, shop, seat, zone, S: () => S, zoneG: () => Z.g, y, obj }, er = hospital(CX), sauna = bath(CX); await step('알바 거리');
+  const jobs = street({ L, K, mats, loc, hall, crowd, shop, seat, tree, lampP, lampAt, bench, obj, table, pl, zone, S: () => S, zoneG: () => Z.g, ticker: o => tickers.push(o) }); const CX = { L, K, mats, loc, hall, crowd, shop, seat, zone, S: () => S, zoneG: () => Z.g, y, obj, pl, ticker: o => tickers.push(o) }, er = hospital(CX), sauna = bath(CX); await step('알바 거리');
   const sport = resort({ L, K, mats, loc, hall, crowd, shop, obj, zone, S: () => S, zoneG: () => Z.g, ticker: o => tickers.push(o), jobs, pl, keep, uT, U, clock: () => clockF.f(), table, pk }); await step('골프장과 스키장');
   /* ---------- 물놀이장 ---------- */
   zone(334, 34, 568, 202, 330); const { wave, flow } = pools({ L, S, Z, mats, uT, U, y, K, pave, ticker: o => tickers.push(o), clock: () => clockF.f() }); diving({ L, S, K, y, pl, crowd });
@@ -156,7 +157,7 @@ export async function fun(L, mats, pk, pl, crowd, step, uT, U) {
   done();
   const inside = (o, p) => { const dx = p.x - o.x, dz = p.z - o.z, c = Math.cos(o.ry), s = Math.sin(o.ry), a = dx * c - dz * s, b = dx * s + dz * c; return Math.abs(a) < o.hw + .1 && Math.abs(b) < o.hd + .1 && p.y > o.y - 1 && p.y < o.y + o.h; };
   return { G, care: { er, bath: sauna, stage: theatre }, sport, jobs, shops, turns, feed, wave, flow, clockF, sea: sea1, fx, ghostH,
-    ok: (x, z, q) => !(x > 190 && z < -306 && z > -496) && !(x > 338 && z < -276) && !(x > 300 && z > -128 && z < 203) && !(x > 103 && x < 165 && z > -46 && z < 32) && !(x > 59 && x < 85 && z > 30 && z < 53) && !(x > 82 && x < 114 && z > 25 && z < 53) && !(pl.cafe && Math.hypot(x - pl.cafe[0], z - pl.cafe[1]) < 9 + q),
+    ok: (x, z, q) => !(x > 190 && z < -306 && z > -496) && !(x > 338 && z < -276) && !(x > 300 && z > -128 && z < 203) && !(x > 103 && x < 165 && z > -46 && z < 32) && !(x > 59 && x < 85 && z > 30 && z < 53) && !(x > 82 && x < 114 && z > 25 && z < 61) && !(pl.cafe && Math.hypot(x - pl.cafe[0], z - pl.cafe[1]) < 9 + q),
     flora(F) { for (const [k, x, z, s, Y = y] of keep) { F.add(k, x, Y - .1, z, s, x); L.solid({ x, z, r: .35, top: Y + 5, bot: Y - 3, low: 1 }); } },
     tick(t, dt, p, m) { wt.offset.y = -t * .32 % 1; for (const k of tickers) if (Math.hypot(k.x - p.x, k.z - p.z) < k.far) k.f(t, dt, p, m); if (m) for (const o of roofs) o.m.visible = !inside(o, m); },
     cull(p, lvl) { const k = [1, .85, .7, .55][lvl]; for (const q of zones) { const d = Math.hypot(Math.max(q.x0 - p.x, 0, p.x - q.x1), Math.max(q.z0 - p.z, 0, p.z - q.z1)); q.g.visible = d < q.far * k + Math.max(0, p.y - 20) * 1.5; } } };

@@ -20,9 +20,9 @@ export class Folk {
   }
   // 직원 동작은 기구 상태(act)로 정해진다
   update(t, dt, p, near) {
-    let talk = null, td = 5; for (const n of this.L) {
+    let talk = null, td = 5, cd = 2.5; this.cur = null; for (const n of this.L) {
       if (n.path) { n.s = (n.s + dt * (n.o.v || 1)) % n.len; let s = n.s, i = 0; while (s > n.seg[i]) s -= n.seg[i++]; const a = n.path[i], b = n.path[(i + 1) % n.path.length], k = s / n.seg[i]; n.x = lerp(a[0], b[0], k); n.z = lerp(a[1], b[1], k); const yw = Math.atan2(b[0] - a[0], b[1] - a[1]); n.yaw += Math.atan2(Math.sin(yw - n.yaw), Math.cos(yw - n.yaw)) * Math.min(1, dt * 5); }
-      const d = Math.hypot(n.x - p.x, n.z - p.z), v = d < n.far && Math.abs(n.y - p.y) < 30; if (n.g.visible !== v) n.g.visible = v; if (!v) continue; const w = t + n.ph, A = n.act?.(t) || null; let yaw = n.yaw, L = 0, R = 0, Lz = .14, Rz = -.14, y = Math.sin(w * 1.8) * .006;
+      const d = Math.hypot(n.x - p.x, n.z - p.z), v = d < n.far && Math.abs(n.y - p.y) < 30 && (!n.o.vis || n.o.vis()); if (n.g.visible !== v) n.g.visible = v; if (!v) continue; if (d < cd && Math.abs(n.y - p.y) < 1.8) { cd = d; this.cur = n; } const w = t + n.ph, A = n.act?.(t) || null; let yaw = n.yaw, L = 0, R = 0, Lz = .14, Rz = -.14, y = Math.sin(w * 1.8) * .006;
       if (A) { if (A.x != null) { n.x += (A.x - n.x) * Math.min(1, dt * 3); n.z += (A.z - n.z) * Math.min(1, dt * 3); } if (A.yaw != null) yaw = A.yaw; if (A.k === 'check') { L = -1.15 + Math.sin(w * 5) * .2; R = -1.15 - Math.sin(w * 5) * .2; y += Math.abs(Math.sin(w * 5)) * .02; } if (A.k === 'wave') { Rz = -2.5 + Math.sin(w * 9) * .35; } if (A.k === 'cheer') { Rz = -2.6 + Math.sin(w * 10) * .2; Lz = 2.6 - Math.sin(w * 10) * .2; y += Math.abs(Math.sin(w * 7)) * .07; } if (A.k === 'mic') { R = -1.9; } if (A.k === 'point') { R = -1.5; } }
       else if (n.legs) { const q = Math.sin(n.s * 4.6) * .55; n.legs[0].rotation.x = q; n.legs[1].rotation.x = -q; L = -q * .8; R = q * .8; y += Math.abs(Math.cos(n.s * 4.6)) * .025; }
       else if (n.o.eat) { R = -1.2 - Math.max(0, Math.sin(w * 1.3)) * 1.1; L = -.7; } else if (n.o.work) { L = -1.0 + Math.sin(w * 3) * .15; R = -1.0 - Math.sin(w * 3) * .15; } else if (d < 9 && n.say && Math.sin(w * .6) > .2) { Rz = -2.4 + Math.sin(w * 8) * .3; }
