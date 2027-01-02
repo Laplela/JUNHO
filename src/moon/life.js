@@ -2,6 +2,7 @@
 import * as T from 'three';
 import { clamp, lerp, smooth, rng } from './kit.js';
 import { Body } from './body.js';
+import { FOOD } from '../food.js';
 import { SHOWS, BPM } from './care.js';
 const PI = Math.PI, DAY = 1620, NIGHT = 20, CYC = DAY + NIGHT, WD = ['월', '화', '수', '목', '금', '토', '일'], won = n => n.toLocaleString() + '원';
 // 배고픔은 22분, 갈증은 17분이면 바닥난다. 달리면 더 빨리 준다
@@ -24,6 +25,15 @@ export class Life {
   tag() { const c = this.clock(); return `${WD[c.wd]}요일 ${c.night ? '취침 중' : hm(c.min)}`; }
   show1(t, s, k) { this.card.hidden = !t; if (!t) return; if (this.cT.textContent !== t) this.cT.textContent = t; if (this.cS.textContent !== s) this.cS.textContent = s; this.cB.hidden = k == null; if (k != null) this.cB.firstChild.style.width = clamp(k) * 100 + '%'; }
   feed(k, [h, w]) { const n = this.n; n[0] = clamp(n[0] + h, 0, 100); n[1] = clamp(n[1] + w, 0, 100); if (!this.inBath(this.me()?.m3)) n[2] = Math.max(0, n[2] - .8); this.ui(); }
+  /* 사우나 매점 음식: 산 만큼 적어 두었다가, 밖으로 나가는 순간 남은 것을 거둔다 */
+  mark(k) { const s = this.purse.w.sf ||= {}; s[k] = (s[k] || 0) + 1; this.warned = false; this.purse.save(); }
+  ate(k) { const s = this.purse.w.sf; this.bite = null; if (!s?.[k]) return; if (--s[k] <= 0) delete s[k]; this.bite = k; }
+  stays() { const s = this.purse.w.sf || {}, i = this.purse.w.i; return Object.keys(s).map(k => [k, Math.min(s[k], i['food:' + k] || 0)]).filter(q => q[1] > 0); }
+  carry(m) {
+    const B = this.care.bath, f = B.floorOf(m), me = this.me(), held = this.bite && me.prop === this.bite ? this.bite : null, L = this.stays(); if (!L.length && !held) { if (f < 0 && this.purse.w.sf) { delete this.purse.w.sf; this.bite = null; } return; }
+    if (f === 0 && !this.warned) { this.warned = true; this.say.say('매점 음식은 밖으로 가져갈 수 없어요. 나가시면 없어지니 안에서 다 드시고 가세요.'); this.toast('카운터 직원: “매점 음식은 밖으로 가져갈 수 없어요. 나가시면 없어지니 안에서 다 드시고 가세요.”', 6); } if (f > 0) this.warned = false; if (f >= 0) return;
+    for (const [k, n] of L) for (let j = 0; j < n; j++) this.purse.take('food:' + k); if (held) { me.prop = ''; this.push(); const q = L.find(q => q[0] === held); q ? q[1]++ : L.push([held, 1]); } delete this.purse.w.sf; this.bite = null; this.purse.save(); this.draw(); this.play('no'); const t = '손님, 찜질방 음식은 밖으로 가져갈 수 없어요. 남은 음식은 제가 치울게요. 또 오세요!'; this.say.say(t); if (!this.calm()) return this.toast(`카운터 직원: “${t}”`, 6); this.sheet('카운터 직원', b => { b.append(this.el('p', 'npcS', `“${t}”`), this.el('p', '', `없어진 음식: ${L.map(([k, n]) => `${FOOD[k][0]} ${n}개`).join(', ')}`)); });
+  }
   // 사우나 건물 안에서는 청결과 피로가 떨어지지 않는다
   inBath(m) { return !!m && this.care.bath.floorOf(m) >= 0; }
   ui() { const n = this.n; this.bars.forEach((b, i) => { b.style.width = n[i] + '%'; b.parentNode.parentNode.classList.toggle('low', n[i] < 20); }); }
@@ -86,7 +96,7 @@ export class Life {
   tick(dt, t) {
     const i = this.me(), m = i?.m3; if (!m) return; const c = this.clock(), n = this.n;
     if (!this.busy && !c.night && !document.hidden) { const k = m.sp > 3.2 && m.mode === 0 ? 1.7 : 1; n[0] = Math.max(0, n[0] - HUNGER * dt * k); n[1] = Math.max(0, n[1] - THIRST * dt * k); if (m.sp > .3 && m.mode === 0 && !this.inBath(m)) { const r = m.sp > 3.2 ? 1.7 : 1; n[2] = Math.max(0, n[2] - DIRT * dt * r); n[3] = Math.max(0, n[3] - TIRE * dt * r); } } this.rest(dt, m); for (const q of this.care.bath.bars) { q.off = !!this.key(q.k); if (!q.off && !this.busy && Math.abs(m.y - this.care.bath.F[q.f]) < 1 && Math.hypot(m.x - q.at[0], m.z - q.at[1]) < 1.25 && !(this.barT > t)) { this.barT = t + 7; this.toast(`${q.f + 1}층 열쇠가 없어요. 1층 카운터에서 결제하면 문이 열려요.`, 4); } }
-    if ((this.uiT -= dt) < 0) { this.uiT = .5; this.ui(); this.phase(c); } if ((this.saveT += dt) > 60) { this.saveT = 0; this.purse.save(); }
+    if ((this.uiT -= dt) < 0) { this.uiT = .5; this.ui(); this.phase(c); if (!this.busy) this.carry(m); } if ((this.saveT += dt) > 60) { this.saveT = 0; this.purse.save(); }
     if (!this.busy && !c.night && (this.cryT -= dt) < 0) { const L = n.map((v, k) => [v, k]).filter(q => q[0] < (q[1] === 2 ? 20.5 : 35)).sort((a, b) => a[0] - b[0]); if (L.length) { const [v, k] = L[0], A = [['밥을 먹어야 합니다…', '아, 배고파…', '너무 배고파요. 밥을 먹어야 합니다.'], ['물을 마셔야 합니다…', '아, 목말라…', '목이 너무 말라요. 물을 마셔야 합니다.'], ['목욕탕에 가야 합니다…', '아, 씻고 싶다…', '몸이 더러워요. 목욕탕에 가서 씻어야 합니다.'], ['쉬어야 합니다…', '아, 피곤해…', '너무 피곤해요. 쉬거나 목욕을 해야 합니다.']][k]; if (v < 10) { this.bubble(A[0]); this.say.say(A[2]); this.cryT = 16; } else { this.bubble(A[1]); this.cryT = 20 + Math.random() * 14; } } else this.cryT = 3; }
     if (n[2] > 30) this.nag = 0; else if (n[2] <= 20 && !this.nag && !this.busy && !c.night && m.mode === 0 && this.calm()) { this.nag = 1; this.wash('청결이 낮아졌어요. 사우나 2층 목욕탕에 가서 씻어 주세요.'); }
     if (!this.busy && (n[0] <= 0 || n[1] <= 0) && !this.riding()) this.faint(n[1] <= 0 ? 1 : 0); if (!this.st && !this.riding() && !this.busy) { if (c.night) this.sleep(); else if (c.min >= GO && this.purse.w.mv !== c.n) this.gather(c); } this.stage(c, dt, t);
