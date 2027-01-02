@@ -26,7 +26,7 @@ addEventListener('error',function(e){var t=e.target;if(t&&(t.tagName==='LINK'&&/
 setTimeout(function(){if(!window.starOK&&!busy)card('여는 데 오래 걸리고 있어요. 조금 더 기다리거나 다시 열어 주세요.',1)},20000)})();
 </script>
 <link rel="stylesheet" href="js/style-dd7d48b2.css">
-<link rel="modulepreload" href="js/main-HMDCFPD7.js">
+<link rel="modulepreload" href="js/main-5ODPOKKG.js">
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -106,6 +106,6 @@ setTimeout(function(){if(!window.starOK&&!busy)card('여는 데 오래 걸리고
 <script src="lib/mqtt.min.js"></script>
 <script>(async()=>{if(!("caches"in window)||!("serviceWorker"in navigator)||!/^https:|^http:\/\/(localhost|127)/.test(location.href))return;let o;try{const t=await fetch("files.json",{cache:"no-cache"});if(!t.ok)return;o=await t.json()}catch{return}navigator.serviceWorker.register("sw.js").catch(()=>{}),navigator.storage?.persist?.().catch?.(()=>{});const c=await caches.open("star-files"),r=new URL("./",location.href).pathname,s=(()=>{try{return JSON.parse(localStorage.getItem("starFiles"))||{}}catch{return{}}})(),l=new Set((await c.keys()).map(t=>new URL(t.url).pathname)),h=o.f.filter(([t,,a])=>s[t]!==a||!l.has(r+t)),d=h.reduce((t,a)=>t+a[1],0),p=()=>{try{localStorage.setItem("starFiles",JSON.stringify(s))}catch{}},m=new Set([...o.f.map(t=>r+t[0]),...[...document.querySelectorAll("script[src],link[href]")].map(t=>new URL(t.src||t.href).pathname)]);for(const t of l)!m.has(t)&&t!==r+"index.html"&&c.delete(t);for(const t in s)m.has(r+t)||delete s[t];if(!h.length)return p();let u=0,e;d>15e4&&(e=document.createElement("div"),e.id="pre",e.setAttribute("role","status"),e.innerHTML="<span></span><i><b></b></i>",document.body.append(e));const w=()=>{if(!e)return;const t=Math.min(100,Math.round(u/d*100));e.firstChild.textContent=t<100?`${l.size?"\uC0C8\uB85C \uBC14\uB010 \uD30C\uC77C\uC744":"\uCC98\uC74C \uD55C \uBC88\uB9CC \uAC8C\uC784 \uD30C\uC77C\uC744"} \uBC1B\uACE0 \uC788\uC5B4\uC694 ${t}%`:"\uB2E4 \uBC1B\uC558\uC5B4\uC694. \uB2E4\uC74C\uBD80\uD130\uB294 \uBC14\uB85C \uC5F4\uB824\uC694.",e.lastChild.firstChild.style.width=t+"%"};w();let f=0;const k=h.slice(),y=async()=>{for(let t;t=k.shift();){const[a,v,g]=t;for(let i=0;i<3;i++)try{const n=await fetch(a+"?fresh="+g);if(!n.ok)throw 0;await c.put(r+a,n),s[a]=g;break}catch{i===2?f++:await new Promise(n=>setTimeout(n,800*(i+1)))}u+=v,w()}};await Promise.all([1,2,3,4].map(y)),p(),e&&(f&&(e.firstChild.textContent="\uBA87 \uAC1C\uB97C \uBC1B\uC9C0 \uBABB\uD588\uC5B4\uC694. \uAC8C\uC784\uC740 \uD560 \uC218 \uC788\uACE0, \uB2E4\uC74C\uC5D0 \uC774\uC5B4\uC11C \uBC1B\uC544\uC694."),setTimeout(()=>e.classList.add("out"),f?4e3:1800),setTimeout(()=>e.remove(),5200))})();
 </script>
-<script type="module" src="js/main-HMDCFPD7.js"></script>
+<script type="module" src="js/main-5ODPOKKG.js"></script>
 </body>
 </html>
