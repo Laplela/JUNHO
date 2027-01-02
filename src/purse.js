@@ -10,7 +10,9 @@ export class Purse {
   get coin() { return this.w.c; }
   save() { this.a.set({}); this.change?.(); }
   pay(n, why) { if (!n) return true; const w = this.w; if (w.c < n) { this.toast(`${why}: ${won(n)}이 필요해요. 지금 ${won(w.c)} 있어요. 알바 거리에서 일하면 벌 수 있어요.`, 4); return false; } w.c -= n; this.save(); this.ring?.(-n); this.toast(`${why} ${won(n)} · 남은 돈 ${won(w.c)}`, 2.6); return true; }
-  earn(n, why) { this.w.c = Math.min(9999999, this.w.c + n); this.save(); this.ring?.(n); this.toast(`${why} +${won(n)} · 가진 돈 ${won(this.w.c)}`, 3); }
+  earn(n, why) { const w = this.w; w.c = Math.min(9999999, w.c + n); let t = ''; if (w.owe > 0) { const k = Math.min(w.owe, w.c); w.c -= k; w.owe -= k; t = ` · 밀린 벌금 -${won(k)}`; } this.save(); this.ring?.(n); this.toast(`${why} +${won(n)}${t} · 가진 돈 ${won(w.c)}`, 3); }
+  // 벌금 자동이체: 있는 만큼 빼고 모자란 돈을 돌려준다
+  fine(n, why) { const w = this.w, k = Math.min(w.c, n); w.c -= k; if (n > k) w.owe = (w.owe || 0) + n - k; this.save(); this.ring?.(-k); return n - k; }
   // 돈은 알바 거리에서 일해야 벌 수 있다. 처음 온 사람에게만 차비를 조금 준다
   daily() { const w = this.w; if (w.d) return; w.d = day(); this.save(); setTimeout(() => this.toast(`처음 오신 기념으로 ${won(w.c)}을 드렸어요. 더 필요하면 알바 거리에서 일해 보세요!`, 6), 6000); }
   add(k, n = 1) { const i = this.w.i; if (!i[k] && Object.keys(i).length >= 160) { this.toast('가방이 가득 찼어요. 물고기를 놓아주거나 음식을 먹어 비워 주세요.'); return false; } i[k] = (i[k] || 0) + n; this.save(); return true; }

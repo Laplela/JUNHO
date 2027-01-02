@@ -4,13 +4,15 @@ import { LOD } from './kit.js';
 /* 바뀐 것만 자리를 다시 셈한다: 안 보이는 것은 건너뛰고, 다시 보일 때 그 자리에서 맞춘다 */
 let on = false; export function thrifty() {
   if (on) return; on = true; const P = T.Object3D.prototype, old = P.updateMatrixWorld;
+  // 중간에 자리를 물어본 것은 다음 차례에 다시 맞추고, 정말 달라졌을 때만 딸린 것에 알린다
+  const ow = P.updateWorldMatrix; P.updateWorldMatrix = function (a, b) { this._d = true; return ow.call(this, a, b); };
   P.updateMatrixWorld = function (force) {
     if (!force && !this.visible && this.parent) return; const p = this.parent;
     if (this.matrixWorldAutoUpdate !== true || !this.matrixAutoUpdate) { old.call(this, true); this._v = (this._v || 0) + 1; return; }
     const a = this.position, q = this.quaternion, s = this.scale, pv = p ? p._v || 0 : 0; let c = this._c;
-    if (force || !c || this._p !== p || this._pv !== pv || c[0] !== a.x || c[1] !== a.y || c[2] !== a.z || c[3] !== q._x || c[4] !== q._y || c[5] !== q._z || c[6] !== q._w || c[7] !== s.x || c[8] !== s.y || c[9] !== s.z) {
-      c ||= this._c = new Float64Array(10); c[0] = a.x; c[1] = a.y; c[2] = a.z; c[3] = q._x; c[4] = q._y; c[5] = q._z; c[6] = q._w; c[7] = s.x; c[8] = s.y; c[9] = s.z;
-      this.matrix.compose(a, q, s); if (p) this.matrixWorld.multiplyMatrices(p.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix); this.matrixWorldNeedsUpdate = false; this._p = p; this._pv = pv; this._v = (this._v || 0) + 1;
+    if (force || this._d || !c || this._p !== p || this._pv !== pv || c[0] !== a.x || c[1] !== a.y || c[2] !== a.z || c[3] !== q._x || c[4] !== q._y || c[5] !== q._z || c[6] !== q._w || c[7] !== s.x || c[8] !== s.y || c[9] !== s.z) {
+      let ch = !c; c ||= this._c = new Float64Array(26); c[0] = a.x; c[1] = a.y; c[2] = a.z; c[3] = q._x; c[4] = q._y; c[5] = q._z; c[6] = q._w; c[7] = s.x; c[8] = s.y; c[9] = s.z;
+      this.matrix.compose(a, q, s); if (p) this.matrixWorld.multiplyMatrices(p.matrixWorld, this.matrix); else this.matrixWorld.copy(this.matrix); this.matrixWorldNeedsUpdate = this._d = false; this._p = p; this._pv = pv; const e = this.matrixWorld.elements; for (let i = 0; i < 16; i++) if (c[10 + i] !== e[i]) { c[10 + i] = e[i]; ch = true; } if (ch) this._v = (this._v || 0) + 1;
     }
     const k = this.children; for (let i = 0; i < k.length; i++) k[i].updateMatrixWorld(force);
   };
