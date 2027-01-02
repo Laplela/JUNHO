@@ -7,7 +7,7 @@ export class Folk {
   part(key, f) { if (!this.geo.has(key)) { const b = new Batch(this.mats); f(b); this.geo.set(key, b.geo('plain')); } const m = new T.Mesh(this.geo.get(key), this.mat); m.castShadow = key[0] === 'b'; return m; }
   // role: staff 직원, guest 손님. sit이면 앉은 모습
   add(x, y, z, yaw, o = {}) {
-    const r = this.r, pick = L => L[r() * L.length | 0], k = { skin: pick(SKIN), hair: pick(HAIR), top: o.top || pick(TOPS), bot: o.bot || pick(BOT), cap: o.cap || '', girl: o.girl ?? r() < .5, sit: !!o.sit, apron: o.apron || '' }, id = Object.values(k).join('|'), g = new T.Group();
+    const r = this.r, pick = L => L[r() * L.length | 0], k = { skin: pick(SKIN), hair: (h => o.hair || h)(pick(HAIR)), top: o.top || pick(TOPS), bot: o.bot || pick(BOT), cap: o.cap || '', girl: o.girl ?? r() < .5, sit: !!o.sit, apron: o.apron || '' }, id = Object.values(k).join('|'), g = new T.Group();
     g.add(this.part('b' + id, b => {
       const s = k.sit, h = s ? .42 : .62; for (const q of [-1, 1]) if (s) { b.beam('plain', [q * .09, h, .02], [q * .1, h - .02, .4], .075, k.bot, { seg: 8 }); b.beam('plain', [q * .1, h, .4], [q * .1, .06, .42], .06, k.skin, { seg: 8 }); b.rbox('plain', .12, .09, .22, .03, '#fff6ea', q * .1, .05, .47); } else if (!o.walk) { b.beam('plain', [q * .085, h, 0], [q * .09, .08, 0], .07, k.bot, { seg: 8 }); b.rbox('plain', .12, .09, .22, .03, '#5b4a44', q * .09, .045, .035); }
       b.cyl('plain', .15, k.girl && !s ? .25 : .19, .44, k.top, 0, h + .2, 0, { seg: 12 }); b.ball('plain', [.155, .1, .135], k.top, 0, h + .42, 0, { seg: 12 }); b.cyl('plain', .05, .055, .1, k.skin, 0, h + .5, 0, { seg: 8 }); if (k.apron) b.box('plain', .26, .34, .02, k.apron, 0, h + .17, .18);
