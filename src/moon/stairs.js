@@ -1,0 +1,24 @@
+// 계단실: 3층이 넘는 건물 옆에 붙인다. 층마다 두 번 꺾어 걸어 올라가고, 층마다 문으로 들어간다. 땅에서는 길에서 바로 들어올 수 있다
+import * as T from 'three';
+const PI = Math.PI;
+// X, Z: 건물 가운데(정면이 -z), hw: 반너비, b: 문 가운데(정면 쪽 좌표), F: 층 높이들, H: 층고, shell: 층마다 묶음
+export function stairwell({ L, K, X, Z, hw, b: bc, F, H, Y, shell, sign, c = '#e6e4f6', dk = '#4a4458', run = 4.5, gates = [] }) {
+  const ry = PI, n = F.length, a0 = -hw - .1, aM = a0 - 1.62, a1 = a0 - 3.3, bl = bc - 1.2, bf = bc + 1.4, bm = bl - run, br = bm - 1.6, w = 1.5, an = a0 - .8, af = a0 - 2.45, mid = (a0 + a1) / 2;
+  const deck = (a, b, q, r, y, y1) => L.deck(X - b, Z - r, X - a, Z - q, y, { sky: 1, ...(y1 == null ? {} : { y1, ax: 'z' }) }), sol = (a, b, hx, hz, bot, top, o = {}) => L.solid({ x: X - a, z: Z - b, hx, hz, top, bot, ...o });
+  for (let f = 0; f < n; f++) { deck(a1, a0 + .25, bl, bf, F[f]); if (f < n - 1) { const m = F[f] + H / 2; deck(a1, aM, bm, bl, F[f], m); deck(a1, a0, br, bm, m); deck(aM, a0, bm, bl, F[f + 1], m); } }
+  for (let i = 0; i < 3; i++) deck(a1, a0, bf, bf + .5 * (i + 1), F[0] - .24 * (i + 1));
+  const top = F[n - 1] + 3; sol(a1 - .05, (br + bf) / 2, .08, (bf - br) / 2, Y - 3, top); sol(mid, br - .05, 1.7, .08, Y - 3, top); sol(mid, bf + .05, 1.7, .08, F[1] - .4, top); sol(aM, (bm + bl) / 2, .06, run / 2, Y - 3, F[n - 1] + .2); sol(an, bl - .1, .78, .08, Y - 3, F[0] + 1.9); sol(af, bl - .1, .82, .08, F[n - 1] - .4, F[n - 1] + 2);
+  const bars = []; for (const [f] of gates) bars.push(Object.assign(sol(a0 + .1, bc, .13, .95, F[f] - .4, F[f] + 3), { f }));
+  for (let f = 0; f < n; f++) shell[f].at(X, F[f], Z, ry, b => {
+    const slab = (a, z, W, D, y, t = .14) => b.box('stone', W, t, D, '#ddd6e6', a, y - t / 2, z), post = (a, z, y0, y1) => b.box('plain', .14, y1 - y0, .14, dk, a, (y0 + y1) / 2, z), rail = (a, z0, y0, z1, y1) => { b.beam('metal', [a, y0 + .95, z0], [a, y1 + .95, z1], .032, '#dfe6ec'); for (let i = 0; i <= 5; i++) { const k = i / 5, z = z0 + (z1 - z0) * k, y = y0 + (y1 - y0) * k; b.beam('metal', [a, y, z], [a, y + .95, z], .016, '#b9c3cc', { seg: 5 }); } };
+    if (!f) { slab(mid, (bl + bf) / 2, 3.3, bf - bl, 0, 1.3); for (let i = 0; i < 3; i++) { b.box('stone', 3.3, .9, .5, '#efe2cd', mid, -.24 * (i + 1) - .45, bf + .25 + .5 * i); b.box('plain', 3.3, .03, .06, '#f0a52e', mid, -.24 * (i + 1) + .005, bf + .47 + .5 * i); } b.box('plaster', 1.56, 1.9, .1, c, an, .95, bl - .1); b.box('plaster', 3.3, .5, br - bm + 0, c, mid, .2, (br + bm) / 2); }
+    for (const [x, z] of [[a1, br], [a1, bf], [a1, bm], [a1, bl], [a0 - .02, br]]) post(x, z, f ? -.1 : -1, H - .1); b.box('glass', .03, H - .5, bf - br, '#fff', a1, H / 2, (br + bf) / 2); b.box('glass', 3.3, H - .5, .03, '#fff', mid, H / 2, br); if (f) { b.box('glass', 3.3, H - .5, .03, '#fff', mid, H / 2, bf); rail(0 + a1 + .1, bl, 0, bf, 0); } for (const z of [br, bf]) b.box('plain', 3.4, .16, .2, dk, mid, H - .1, z); b.box('plain', .2, .16, bf - br, dk, a1, H - .1, (br + bf) / 2);
+    if (f < n - 1) { const N = 12, h = H / 2, d = run / N; for (let i = 0; i < N; i++) { const y = (i + .5) * h / N; b.box('stone', w, .12, d + .03, '#f2ecf7', af, y - .03, bl - (i + .5) * d); b.box('plain', w, .03, .05, '#f0a52e', af, y + .035, bl - i * d - .03); b.box('stone', w, .12, d + .03, '#f2ecf7', an, h + y - .03, bm + (i + .5) * d); b.box('plain', w, .03, .05, '#f0a52e', an, h + y + .035, bm + i * d + .03); }
+      for (const a of [af - .74, af + .74]) b.beam('plain', [a, -.14, bl], [a, h - .14, bm], .07, dk, { sq: 1 }); for (const a of [an - .74, an + .74]) b.beam('plain', [a, h - .14, bm], [a, H - .14, bl], .07, dk, { sq: 1 }); slab(mid, (br + bm) / 2, 3.3, 1.6, h); rail(aM - .04, bl, 0, bm, h); rail(aM + .04, bm, h, bl, H); rail(a1 + .1, bl, 0, bm, h); slab(mid, (bl + bf) / 2, 3.3, bf - bl, H); b.cyl('lit', .2, .2, .05, '#fff6e0', mid, H - .18, (bl + bf) / 2, { seg: 14 }); }
+    else { rail(a1 + .1, bl, 0, bl, 0); b.beam('metal', [a1, .95, bl], [aM, .95, bl], .035, '#dfe6ec'); for (let i = 0; i < 7; i++) b.beam('metal', [a1 + i * .27, 0, bl], [a1 + i * .27, .95, bl], .016, '#b9c3cc', { seg: 5 }); b.box('plaster', 3.7, .18, bf - br + .4, '#d9d3e0', mid, H, (br + bf) / 2); }
+    // 층으로 들어가는 문틀
+    for (const s of [-1, 1]) b.box('plain', .3, 2.7, .12, '#f0a52e', a0 + .1, 1.35, bc + s * .95); b.box('plain', .3, .12, 2.02, '#f0a52e', a0 + .1, 2.72, bc);
+  });
+  const P = (a, b) => [X - a, Z - b]; F.forEach((y, f) => { const p = P(a0 - .1, bc), q = P(a0 + .3, bc); sign([`${f + 1}층`], f, p[0], y + 3.05, p[1], PI / 2, 1.1, .46); sign([f < n - 1 ? '계단 ↑' : '계단 ↓'], f, q[0], y + 3.05, q[1], -PI / 2, 1.2, .46); }); { const p = P(mid, bf + .14); sign(['계단', `1층 ~ ${n}층`], -1, p[0], F[0] + 3.35, p[1], PI, 2.9, .95); }
+  return { bars, door: f => P(a0 + .7, bc), has: m => m.x > X - a0 - .1 && m.x < X - a1 + .1 && m.z > Z - bf - .05 && m.z < Z - br + .05, foot: P(mid, bf + 1.4), gap: [bc - .95, bc + .95] };
+}
