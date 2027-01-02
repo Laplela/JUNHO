@@ -13,8 +13,20 @@
 <meta property="og:url" content="https://laplela.github.io/JUNHO/">
 <meta property="og:image" content="https://laplela.github.io/JUNHO/og.jpg">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="style.css?v=st37">
-<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st37","./town.js":"./town.js?v=st37","./bus.js":"./bus.js?v=st37","./gear.js":"./gear.js?v=st37","./purse.js":"./purse.js?v=st37","./food.js":"./food.js?v=st37","./moon/npc.js":"./moon/npc.js?v=st37","./moon/street.js":"./moon/street.js?v=st37","./moon/jobs.js":"./moon/jobs.js?v=st37","./moon/safe.js":"./moon/safe.js?v=st37","./rec.js":"./rec.js?v=st37","./moon/play.js":"./moon/play.js?v=st37","./moon/cafe.js":"./moon/cafe.js?v=st37","./moon/sauna.js":"./moon/sauna.js?v=st37","./moon/mall.js":"./moon/mall.js?v=st37","./moon/care.js":"./moon/care.js?v=st37","./moon/life.js":"./moon/life.js?v=st37","./moon/dish.js":"./moon/dish.js?v=st37","./moon/pcs.js":"./moon/pcs.js?v=st37","./moon/sport.js":"./moon/sport.js?v=st37","./moon/pool.js":"./moon/pool.js?v=st37","./moon/fun.js":"./moon/fun.js?v=st37","./moon/say.js":"./moon/say.js?v=st37","./moon/wear.js":"./moon/wear.js?v=st37","./account.js":"./account.js?v=st37","./room.js":"./room.js?v=st37","./voice.js":"./voice.js?v=st37","./sound.js":"./sound.js?v=st37","./moon.js":"./moon.js?v=st37","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st37","./moon/kit.js":"./moon/kit.js?v=st37","./moon/near.js":"./moon/near.js?v=st37","./moon/rent.js":"./moon/rent.js?v=st37","./moon/land.js":"./moon/land.js?v=st37","./moon/scene.js":"./moon/scene.js?v=st37","./moon/places.js":"./moon/places.js?v=st37","./moon/park.js":"./moon/park.js?v=st37","./moon/body.js":"./moon/body.js?v=st37","./moon/cars.js":"./moon/cars.js?v=st37","./moon/audio.js":"./moon/audio.js?v=st37"}}</script>
+<script>
+// 파일을 못 받아 제목만 남는 일을 막는다: 보관해 둔 옛 첫 화면을 지우고 새것으로 다시 연다
+(function(){var K='starAgain',busy=0,U=new URL(location.href);if(U.searchParams.has('r')){U.searchParams.delete('r');try{history.replaceState(history.state,'',U)}catch(e){}}
+function num(){try{return +sessionStorage.getItem(K)||0}catch(e){return 9}}
+function go(){var u=new URL(location.href);u.searchParams.set('r',Date.now().toString(36));location.replace(u.href)}
+function wipe(f){var t=setTimeout(f,1500),e=function(){clearTimeout(t);f()};try{caches.open('star-files').then(function(c){return c.delete(new URL('./',location.href).pathname+'index.html')}).then(e,e)}catch(x){e()}}
+function card(t,b){var d=document.getElementById('again');if(!d){d=document.createElement('div');d.id='again';d.setAttribute('role','status');d.style.cssText='position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:24px;text-align:center;background:#16323d;color:#fff;font:600 17px/1.5 system-ui,sans-serif;word-break:keep-all';(document.body||document.documentElement).appendChild(d)}d.textContent=t;if(b){var x=document.createElement('button');x.textContent='다시 열기';x.style.cssText='min-height:52px;padding:0 30px;border:0;border-radius:16px;background:#fff8e8;color:#16323d;font:700 17px system-ui,sans-serif';x.onclick=function(){try{sessionStorage.removeItem(K)}catch(e){}x.disabled=true;wipe(go)};d.appendChild(x)}}
+window.starAgain=function(){if(busy)return true;var k=num();if(k>=3){card('게임 파일을 받지 못했어요. 인터넷 연결을 확인하고 다시 열어 주세요.',1);return false}busy=1;try{sessionStorage.setItem(K,k+1)}catch(e){}card('새 버전을 받아오고 있어요…');setTimeout(function(){wipe(go)},k*2000);return true};
+window.starReady=function(){window.starOK=1;try{sessionStorage.removeItem(K)}catch(e){}var d=document.getElementById('again');if(d&&!busy)d.remove()};
+addEventListener('error',function(e){var t=e.target;if(t&&(t.tagName==='LINK'&&/stylesheet|modulepreload/.test(t.rel)||t.tagName==='SCRIPT'&&t.type==='module'))window.starAgain()},true);
+setTimeout(function(){if(!window.starOK&&!busy)card('여는 데 오래 걸리고 있어요. 조금 더 기다리거나 다시 열어 주세요.',1)},20000)})();
+</script>
+<link rel="stylesheet" href="style.css?v=st38">
+<script type="importmap">{"imports":{"./hero.js":"./hero.js?v=st38","./town.js":"./town.js?v=st38","./bus.js":"./bus.js?v=st38","./gear.js":"./gear.js?v=st38","./purse.js":"./purse.js?v=st38","./food.js":"./food.js?v=st38","./moon/npc.js":"./moon/npc.js?v=st38","./moon/street.js":"./moon/street.js?v=st38","./moon/jobs.js":"./moon/jobs.js?v=st38","./moon/safe.js":"./moon/safe.js?v=st38","./rec.js":"./rec.js?v=st38","./moon/play.js":"./moon/play.js?v=st38","./moon/cafe.js":"./moon/cafe.js?v=st38","./moon/sauna.js":"./moon/sauna.js?v=st38","./moon/mall.js":"./moon/mall.js?v=st38","./moon/care.js":"./moon/care.js?v=st38","./moon/life.js":"./moon/life.js?v=st38","./moon/dish.js":"./moon/dish.js?v=st38","./moon/pcs.js":"./moon/pcs.js?v=st38","./moon/sport.js":"./moon/sport.js?v=st38","./moon/pool.js":"./moon/pool.js?v=st38","./moon/fun.js":"./moon/fun.js?v=st38","./moon/say.js":"./moon/say.js?v=st38","./moon/wear.js":"./moon/wear.js?v=st38","./account.js":"./account.js?v=st38","./room.js":"./room.js?v=st38","./voice.js":"./voice.js?v=st38","./sound.js":"./sound.js?v=st38","./moon.js":"./moon.js?v=st38","three":"./moon/lib/three.module.min.js","./moon/moon.js":"./moon/moon.js?v=st38","./moon/kit.js":"./moon/kit.js?v=st38","./moon/near.js":"./moon/near.js?v=st38","./moon/rent.js":"./moon/rent.js?v=st38","./moon/land.js":"./moon/land.js?v=st38","./moon/scene.js":"./moon/scene.js?v=st38","./moon/places.js":"./moon/places.js?v=st38","./moon/park.js":"./moon/park.js?v=st38","./moon/body.js":"./moon/body.js?v=st38","./moon/cars.js":"./moon/cars.js?v=st38","./moon/audio.js":"./moon/audio.js?v=st38"}}</script>
 </head>
 <body>
 <canvas id="c" aria-label="그림 공간. 의자를 누르면 앉고, 바닥을 누르거나 조이스틱이나 방향키로 걷고, 끌어서 둘러보고, 확대와 축소는 버튼이나 휠로 합니다."></canvas>
@@ -92,7 +104,7 @@
   <p id="err" role="alert"></p>
 </form>
 <script src="lib/mqtt.min.js"></script>
-<script src="boot.js?v=st37"></script>
-<script type="module" src="main.js?v=st37"></script>
+<script src="boot.js?v=st38"></script>
+<script type="module" src="main.js?v=st38"></script>
 </body>
 </html>

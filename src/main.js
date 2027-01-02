@@ -503,3 +503,4 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && in
 window.madang = { goMoon, goStar, get moon() { return moon; }, world, people, voice, cam, act: doAct, sit: sitToggle, goSeat, goMap, tap, get me() { return me; }, get mapId() { return mapId; }, get room() { return room; }, gate, acct, lobby, net, show, shop, gearUp, finder, get view() { return view; }, get pals() { return pals; }, get host() { return hostId; }, setRoom, befriend, goPlace, get lvl() { return lvl; } }; // 점검용
 voice.vol = store.get('vVoice') ?? 1; resize(); addEventListener('resize', () => { if (moon) return; const c = me && !loose; resize(); if (c) focus(); });
 const ready = goMap('plaza'); ready.then(() => requestAnimationFrame(frame));
+window.starReady?.();
