@@ -24,12 +24,12 @@
       if (document.querySelector(".art .sub")) reload();
     });
     sw.register("sw.js", { updateViaCache: "none" }).then((r) => {
-      const look = () => {
+      const look2 = () => {
         if (!document.hidden) r.update().catch(() => {
         });
       };
-      document.addEventListener("visibilitychange", look);
-      setInterval(look, 30 * 6e4);
+      document.addEventListener("visibilitychange", look2);
+      setInterval(look2, 30 * 6e4);
       return sw.ready;
     }).then((r) => r.active?.postMessage("voice")).catch(() => {
     });
@@ -129,12 +129,12 @@
     let three = false, open2 = 0;
     for (let i = 1; i < 10; i++) if (line[i] === 0) {
       line[i] = 1;
-      const g = fives(), [x, y] = run();
-      if (g.length >= 2 && g[g.length - 1] - g[0] === 5 && y - x === 3 && i >= x && i <= y) {
+      const g2 = fives(), [x, y] = run();
+      if (g2.length >= 2 && g2[g2.length - 1] - g2[0] === 5 && y - x === 3 && i >= x && i <= y) {
         line[i] = 0;
         return OPEN3;
       }
-      if (g.length) three = true;
+      if (g2.length) three = true;
       else if (!open2) {
         for (let j = 1; j < 10; j++) if (line[j] === 0) {
           line[j] = 1;
@@ -404,17 +404,17 @@
     buf = Array.from({ length: 64 }, () => []);
     width = 10;
     sc = new Float64Array(NN);
-    constructor(g) {
-      this.g = g;
+    constructor(g2) {
+      this.g = g2;
     }
     tick() {
       if ((++this.nodes & 255) === 0 && now() > this.end) throw new Out();
     }
     /** 강제 상황을 먼저 가려 낸 후보 목록. 긴급 수는 개수 제한을 받지 않는다. */
     gen(ply, width) {
-      const g = this.g, c = g.turn, o = 3 - c, out = this.buf[ply];
+      const g2 = this.g, c = g2.turn, o = 3 - c, out = this.buf[ply];
       out.length = 0;
-      const A = g.cnt[c], D3 = g.cnt[o], ca = g.cls[c], cd = g.cls[o];
+      const A = g2.cnt[c], D3 = g2.cnt[o], ca = g2.cls[c], cd = g2.cls[o];
       if (A[C_FIVE]) {
         for (let p = 0; p < NN; p++) if (ca[p] === C_FIVE) {
           out.push(p);
@@ -422,19 +422,19 @@
         }
       }
       if (D3[C_FIVE]) {
-        for (let p = 0; p < NN; p++) if (cd[p] === C_FIVE && g.legal(p)) out.push(p);
+        for (let p = 0; p < NN; p++) if (cd[p] === C_FIVE && g2.legal(p)) out.push(p);
         return out;
       }
       const threat = D3[C_WIN] > 0;
       for (let p = 0; p < NN; p++) {
-        if (g.b[p] || !g.near[p]) continue;
+        if (g2.b[p] || !g2.near[p]) continue;
         if (threat && !(ca[p] >= C_FOUR || cd[p] >= C_FOUR)) continue;
         out.push(p);
       }
-      const va = g.val[c], vd = g.val[o];
+      const va = g2.val[c], vd = g2.val[o];
       const sc = this.sc;
       for (const p of out) sc[p] = va[p] * 1.15 + vd[p];
-      const lim = Math.min(out.length, threat ? width + 8 : width) + (c === 1 && g.rule === "renju" ? 12 : 0);
+      const lim = Math.min(out.length, threat ? width + 8 : width) + (c === 1 && g2.rule === "renju" ? 12 : 0);
       for (let i = 0; i < lim && i < out.length; i++) {
         let m = i;
         for (let j = i + 1; j < out.length; j++) if (sc[out[j]] > sc[out[m]]) m = j;
@@ -445,9 +445,9 @@
         }
       }
       if (out.length > lim) out.length = lim;
-      if (c === 1 && g.rule === "renju") {
+      if (c === 1 && g2.rule === "renju") {
         let k = 0;
-        for (const p of out) if (!g.forbidden(p)) out[k++] = p;
+        for (const p of out) if (!g2.forbidden(p)) out[k++] = p;
         out.length = k;
       }
       if (out.length > width && !threat) out.length = width;
@@ -455,26 +455,26 @@
       return out;
     }
     evaluate() {
-      const g = this.g, c = g.turn, o = 3 - c;
-      const A = g.cnt[c], D3 = g.cnt[o];
+      const g2 = this.g, c = g2.turn, o = 3 - c;
+      const A = g2.cnt[c], D3 = g2.cnt[o];
       if (A[C_WIN]) return 6e3;
-      const a = g.tot[c], d = g.tot[o];
+      const a = g2.tot[c], d = g2.tot[o];
       if (D3[C_WIN]) return a * 0.6 - d * 0.6 - (A[C_FOUR] || A[C_43] ? 250 : 650);
       return a * 1.25 - d + (A[C_43] ? 1500 : 0) + (A[C_33] && !D3[C_FOUR] ? 500 : 0) - (D3[C_43] ? 300 : 0);
     }
     search(depth, alpha, beta, ply) {
       this.tick();
-      const g = this.g, c = g.turn, o = 3 - c;
-      if (g.cnt[c][C_FIVE]) return WIN - ply;
-      if (g.n >= NN) return 0;
-      const forced = g.cnt[o][C_FIVE] > 0;
-      if (!forced && g.cnt[c][C_WIN]) {
-        if (c === 2 || g.rule !== "renju") return WIN - ply - 2;
+      const g2 = this.g, c = g2.turn, o = 3 - c;
+      if (g2.cnt[c][C_FIVE]) return WIN - ply;
+      if (g2.n >= NN) return 0;
+      const forced = g2.cnt[o][C_FIVE] > 0;
+      if (!forced && g2.cnt[c][C_WIN]) {
+        if (c === 2 || g2.rule !== "renju") return WIN - ply - 2;
       }
       if (depth <= 0 && !(forced && ply < 30)) return this.evaluate();
-      const h = (g.ha ^ c) & 262143;
+      const h = (g2.ha ^ c) & 262143;
       let tm = -1;
-      if (this.ttK[h] === g.hb) {
+      if (this.ttK[h] === g2.hb) {
         tm = this.ttM[h];
         if (this.ttD[h] >= depth) {
           const v = this.ttV[h], f = this.ttF[h];
@@ -494,14 +494,14 @@
       const a0 = alpha;
       for (let i = 0; i < list2.length; i++) {
         const p = list2[i];
-        g.put(p);
+        g2.put(p);
         let v;
         try {
           const d = forced ? depth : depth - 1;
           v = i === 0 ? -this.search(d, -beta, -alpha, ply + 1) : -this.search(d, -alpha - 1, -alpha, ply + 1);
           if (i && v > alpha && v < beta) v = -this.search(d, -beta, -alpha, ply + 1);
         } finally {
-          g.take();
+          g2.take();
         }
         if (v > best) {
           best = v;
@@ -510,7 +510,7 @@
         if (v > alpha) alpha = v;
         if (alpha >= beta) break;
       }
-      this.ttK[h] = g.hb;
+      this.ttK[h] = g2.hb;
       this.ttV[h] = best;
       this.ttM[h] = bm;
       this.ttD[h] = depth;
@@ -519,38 +519,38 @@
     }
     /** 연속 사 공격. 첫 수 또는 -1 */
     vcf(depth) {
-      const g = this.g, c = g.turn, o = 3 - c;
+      const g2 = this.g, c = g2.turn, o = 3 - c;
       this.tick();
-      if (g.cnt[c][C_FIVE]) {
-        for (let p = 0; p < NN; p++) if (g.cls[c][p] === C_FIVE) return p;
+      if (g2.cnt[c][C_FIVE]) {
+        for (let p = 0; p < NN; p++) if (g2.cls[c][p] === C_FIVE) return p;
       }
       if (depth <= 0) return -1;
-      const must = g.cnt[o][C_FIVE] > 0;
+      const must = g2.cnt[o][C_FIVE] > 0;
       const l = [];
-      for (let p = 0; p < NN; p++) if (g.cls[c][p] >= C_FOUR && !g.b[p] && (!must || g.cls[o][p] === C_FIVE) && g.legal(p)) l.push(p);
-      l.sort((a, b) => g.val[c][b] - g.val[c][a]);
+      for (let p = 0; p < NN; p++) if (g2.cls[c][p] >= C_FOUR && !g2.b[p] && (!must || g2.cls[o][p] === C_FIVE) && g2.legal(p)) l.push(p);
+      l.sort((a, b) => g2.val[c][b] - g2.val[c][a]);
       for (const p of l) {
-        g.put(p);
+        g2.put(p);
         let ok = false;
         try {
-          if (g.cnt[o][C_FIVE] === 0) {
+          if (g2.cnt[o][C_FIVE] === 0) {
             const bl = [];
-            for (let q = 0; q < NN; q++) if (g.cls[c][q] === C_FIVE && !g.b[q]) bl.push(q);
+            for (let q = 0; q < NN; q++) if (g2.cls[c][q] === C_FIVE && !g2.b[q]) bl.push(q);
             if (bl.length >= 2) ok = true;
             else if (bl.length === 1) {
-              if (!g.legal(bl[0])) ok = true;
+              if (!g2.legal(bl[0])) ok = true;
               else {
-                g.put(bl[0]);
+                g2.put(bl[0]);
                 try {
                   ok = this.vcf(depth - 1) >= 0;
                 } finally {
-                  g.take();
+                  g2.take();
                 }
               }
             }
           }
         } finally {
-          g.take();
+          g2.take();
         }
         if (ok) return p;
       }
@@ -558,51 +558,51 @@
     }
     /** 사와 열린 삼을 섞은 강제 위협 연쇄 */
     vct(depth) {
-      const g = this.g, c = g.turn, o = 3 - c;
+      const g2 = this.g, c = g2.turn, o = 3 - c;
       this.tick();
-      if (g.cnt[c][C_FIVE]) return this.vcf(1);
-      if (g.cnt[o][C_FIVE] === 0 && g.cnt[c][C_WIN]) {
-        for (let p = 0; p < NN; p++) if (g.cls[c][p] === C_WIN && g.legal(p)) return p;
+      if (g2.cnt[c][C_FIVE]) return this.vcf(1);
+      if (g2.cnt[o][C_FIVE] === 0 && g2.cnt[c][C_WIN]) {
+        for (let p = 0; p < NN; p++) if (g2.cls[c][p] === C_WIN && g2.legal(p)) return p;
       }
       if (depth <= 0) return -1;
-      const must = g.cnt[o][C_FIVE] > 0, oppWin = g.cnt[o][C_WIN] > 0;
+      const must = g2.cnt[o][C_FIVE] > 0, oppWin = g2.cnt[o][C_WIN] > 0;
       const l = [];
       for (let p = 0; p < NN; p++) {
-        if (g.b[p] || g.cls[c][p] === 0) continue;
-        if (must ? g.cls[o][p] !== C_FIVE || g.cls[c][p] === 0 : oppWin && g.cls[c][p] < C_FOUR && g.cls[c][p] !== C_43) continue;
-        if (g.legal(p)) l.push(p);
+        if (g2.b[p] || g2.cls[c][p] === 0) continue;
+        if (must ? g2.cls[o][p] !== C_FIVE || g2.cls[c][p] === 0 : oppWin && g2.cls[c][p] < C_FOUR && g2.cls[c][p] !== C_43) continue;
+        if (g2.legal(p)) l.push(p);
       }
-      l.sort((a, b) => g.val[c][b] - g.val[c][a]);
+      l.sort((a, b) => g2.val[c][b] - g2.val[c][a]);
       if (l.length > 10) l.length = 10;
       for (const p of l) {
-        g.put(p);
+        g2.put(p);
         let ok = true;
         try {
-          if (g.cnt[o][C_FIVE]) ok = false;
+          if (g2.cnt[o][C_FIVE]) ok = false;
           else {
-            const five = g.cnt[c][C_FIVE] > 0;
+            const five = g2.cnt[c][C_FIVE] > 0;
             const rep = [];
-            for (let q = 0; q < NN; q++) if (!g.b[q] && (five ? g.cls[c][q] === C_FIVE : g.cls[c][q] >= C_FOUR || g.cls[o][q] >= C_FOUR) && g.legal(q)) rep.push(q);
-            if (!five && !g.cnt[c][C_WIN]) ok = false;
+            for (let q = 0; q < NN; q++) if (!g2.b[q] && (five ? g2.cls[c][q] === C_FIVE : g2.cls[c][q] >= C_FOUR || g2.cls[o][q] >= C_FOUR) && g2.legal(q)) rep.push(q);
+            if (!five && !g2.cnt[c][C_WIN]) ok = false;
             for (const q of rep) {
               if (!ok) break;
-              g.put(q);
+              g2.put(q);
               try {
                 if (this.vct(depth - 1) < 0) ok = false;
               } finally {
-                g.take();
+                g2.take();
               }
             }
           }
         } finally {
-          g.take();
+          g2.take();
         }
         if (ok) return p;
       }
       return -1;
     }
     reason(p) {
-      const g = this.g, c = g.turn, o = 3 - c, a = g.cls[c][p], d = g.cls[o][p];
+      const g2 = this.g, c = g2.turn, o = 3 - c, a = g2.cls[c][p], d = g2.cls[o][p];
       if (a === C_FIVE) return "다섯 개를 완성해 바로 이깁니다.";
       if (d === C_FIVE) return "상대의 오목을 막는 유일한 자리입니다.";
       if (a === C_WIN) return "양쪽이 열린 사를 만듭니다.";
@@ -613,16 +613,16 @@
       if (a === C_FOUR) return "사를 만들어 상대 응수를 강제합니다.";
       if (a === C_3) return "열린 삼으로 주도권을 잡습니다.";
       if (d === C_3) return "상대의 열린 삼이 자라기 전에 견제합니다.";
-      return g.val[c][p] >= g.val[o][p] ? "내 돌의 연결과 확장이 가장 좋습니다." : "상대 돌의 연결을 끊는 급소입니다.";
+      return g2.val[c][p] >= g2.val[o][p] ? "내 돌의 연결과 확장이 가장 좋습니다." : "상대 돌의 연결을 끊는 급소입니다.";
     }
     /** 쉬운 상대: 눈앞의 위협만 보고, 두 방향이 겹치는 공격은 자주 놓친다 */
     easy(ease, rng) {
-      const g = this.g, c = g.turn, o = 3 - c;
+      const g2 = this.g, c = g2.turn, o = 3 - c;
       let best = -1, bv = -INF;
       const shape = (p, k) => {
         let v = 0, open4 = false;
         for (let d = 0; d < 4; d++) {
-          const s = g.sh[k][p * 4 + d];
+          const s = g2.sh[k][p * 4 + d];
           v += VAL[s];
           if (s === OPEN4) open4 = true;
         }
@@ -631,29 +631,29 @@
       const oops = rng.float() < slip(ease);
       if (oops) {
         const l = [];
-        for (let p = 0; p < NN; p++) if (!g.b[p] && g.legal(p) && g.cls[c][p] < C_FOUR && g.cls[o][p] < C_FOUR) {
+        for (let p = 0; p < NN; p++) if (!g2.b[p] && g2.legal(p) && g2.cls[c][p] < C_FOUR && g2.cls[o][p] < C_FOUR) {
           let t = 0;
           for (const d of [-16, -15, -14, -1, 1, 14, 15, 16]) {
             const q = p + d;
-            if (q >= 0 && q < NN && g.b[q] && Math.abs(q % N - p % N) < 2) t++;
+            if (q >= 0 && q < NN && g2.b[q] && Math.abs(q % N - p % N) < 2) t++;
           }
           if (t) l.push(p);
         }
         if (l.length) return l[rng.int(l.length)];
       }
       let guard = false;
-      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, o).open4) guard = true;
+      for (let p = 0; p < NN; p++) if (!g2.b[p] && g2.near[p] && shape(p, o).open4) guard = true;
       let mine = -1;
-      for (let p = 0; p < NN; p++) if (!g.b[p] && g.near[p] && shape(p, c).open4 && g.legal(p)) mine = p;
+      for (let p = 0; p < NN; p++) if (!g2.b[p] && g2.near[p] && shape(p, c).open4 && g2.legal(p)) mine = p;
       if (guard && rng.float() < (ease - 0.3) * 0.62) guard = false;
       if (mine >= 0 && rng.float() > ease * 0.6) return mine;
       const miss = rng.float() < ease * 0.9;
       for (let p = 0; p < NN; p++) {
-        if (g.b[p] || !g.near[p] || !g.legal(p)) continue;
+        if (g2.b[p] || !g2.near[p] || !g2.legal(p)) continue;
         const a = shape(p, c), d = shape(p, o);
-        if (guard && !(g.cls[o][p] >= C_FOUR && (d.open4 || [0, 1, 2, 3].some((q) => g.sh[o][p * 4 + q] === FOUR)))) continue;
+        if (guard && !(g2.cls[o][p] >= C_FOUR && (d.open4 || [0, 1, 2, 3].some((q) => g2.sh[o][p * 4 + q] === FOUR)))) continue;
         let v = Math.min(a.v, 260) * (1.1 - ease * 0.6) + (d.open4 ? guard ? 600 : 60 : Math.min(d.v, 260)) * (1 - ease * 0.35);
-        if (!miss) v += g.val[c][p] - a.v + (g.val[o][p] - d.v);
+        if (!miss) v += g2.val[c][p] - a.v + (g2.val[o][p] - d.v);
         v *= 1 + (rng.float() - 0.5) * ease * 1.1;
         if (v > bv) {
           bv = v;
@@ -663,52 +663,52 @@
       return best;
     }
     think(o) {
-      const t0 = now(), g = this.g, c = g.turn, rng = new Rng(o.seed + g.n * 7919), L = o.level;
+      const t0 = now(), g2 = this.g, c = g2.turn, rng = new Rng(o.seed + g2.n * 7919), L = o.level;
       this.end = t0 + o.ms * (L >= 2 ? 0.92 : 1);
       this.nodes = 0;
       this.width = KEEP[L];
       const done = (move, value, cands, depth) => ({ move, value: Math.max(-1, Math.min(1, value)), cands, depth, nodes: this.nodes, ms: now() - t0 });
       const one = (p, v, d = 1) => done(p, v, [{ move: p, score: v, reason: this.reason(p) }], d);
-      if (g.n === 0) return done(112, 0, [{ move: 112, score: 0, reason: "중앙은 네 방향으로 뻗을 수 있는 첫 자리입니다." }], 0);
-      if (g.n === 1) {
-        const p = g.hist[0], x = p % N, y = p / N | 0, sx = x > 7 ? -1 : 1, sy = y > 7 ? -1 : 1;
+      if (g2.n === 0) return done(112, 0, [{ move: 112, score: 0, reason: "중앙은 네 방향으로 뻗을 수 있는 첫 자리입니다." }], 0);
+      if (g2.n === 1) {
+        const p = g2.hist[0], x = p % N, y = p / N | 0, sx = x > 7 ? -1 : 1, sy = y > 7 ? -1 : 1;
         const opt = [[sx, sy], [0, sy], [sx, 0]].map(([a, b]) => (y + b) * N + x + a);
         const m = opt[o.exact ? 0 : rng.int(3)];
         return done(m, 0, opt.map((q) => ({ move: q, score: 0, reason: "첫 돌에 붙여 중앙 세력을 나눕니다." })), 0);
       }
       const base = this.gen(0, KEEP[L]).slice();
       if (!base.length) {
-        for (let p = 0; p < NN; p++) if (g.legal(p)) return one(p, -1);
+        for (let p = 0; p < NN; p++) if (g2.legal(p)) return one(p, -1);
         return done(-1, -1, [], 0);
       }
       const ez = o.exact ? 0 : o.ease ?? 0;
-      if (ez > 0.3 && g.cnt[c][C_FIVE] + g.cnt[3 - c][C_FIVE] > 0 && rng.float() < slip(ez) * 0.6) {
+      if (ez > 0.3 && g2.cnt[c][C_FIVE] + g2.cnt[3 - c][C_FIVE] > 0 && rng.float() < slip(ez) * 0.6) {
         const p = this.easy(1, rng);
         if (p >= 0) return one(p, 0);
       }
-      if (base.length === 1) return one(base[0], g.cls[c][base[0]] === C_FIVE ? 1 : 0);
+      if (base.length === 1) return one(base[0], g2.cls[c][base[0]] === C_FIVE ? 1 : 0);
       const ease = o.exact ? 0 : o.ease ?? 0;
       if (ease && loose(ease, rng.float())) {
         const p = this.easy(ease, rng);
-        if (p >= 0) return one(p, Math.tanh((g.tot[c] - g.tot[3 - c]) / 900));
+        if (p >= 0) return one(p, Math.tanh((g2.tot[c] - g2.tot[3 - c]) / 900));
       }
-      let scored = base.map((p) => [p, g.val[c][p] * 1.15 + g.val[3 - c][p] - 1e4]);
+      let scored = base.map((p) => [p, g2.val[c][p] * 1.15 + g2.val[3 - c][p] - 1e4]);
       o.best?.(base[0], 0);
       let reached = 0;
       const guard = (f, share) => {
         const e = this.end;
         this.end = Math.min(e, now() + o.ms * share);
-        const n2 = g.n;
+        const n2 = g2.n;
         try {
           f();
         } catch (x) {
           if (!(x instanceof Out)) throw x;
-          while (g.n > n2) g.take();
+          while (g2.n > n2) g2.take();
         }
         this.end = e;
       };
       let k = -1;
-      if (g.cnt[3 - c][C_FIVE] === 0) {
+      if (g2.cnt[3 - c][C_FIVE] === 0) {
         if (L >= 2) guard(() => {
           k = this.vcf(L === 3 ? 16 : 8);
         }, 0.15);
@@ -721,19 +721,19 @@
       for (let d = 1; d <= DEPTH[L]; d++) {
         const cur2 = [];
         let alpha = -INF;
-        const n2 = g.n;
+        const n2 = g2.n;
         const slack = o.exact || L < 2 ? 60 : 0;
         try {
           for (const [p] of scored) {
-            g.put(p);
+            g2.put(p);
             const v = -this.search(d - 1, -INF, -(alpha - slack - 1), 1);
-            g.take();
+            g2.take();
             cur2.push([p, v]);
             if (v > alpha) alpha = v;
           }
         } catch (x) {
           if (!(x instanceof Out)) throw x;
-          while (g.n > n2) g.take();
+          while (g2.n > n2) g2.take();
           break;
         }
         cur2.sort((a, b) => b[1] - a[1]);
@@ -746,11 +746,11 @@
         this.end = Math.max(this.end, now() + o.ms * 0.08);
         for (let i = 0; i < Math.min(6, scored.length); i++) {
           let bad = false;
-          g.put(scored[i][0]);
+          g2.put(scored[i][0]);
           guard(() => {
             bad = this.vcf(L === 3 ? 14 : 7) >= 0;
           }, 0.04);
-          g.take();
+          g2.take();
           if (!bad) {
             if (i) scored.unshift(scored.splice(i, 1)[0]);
             break;
@@ -758,17 +758,17 @@
         }
       }
       const top = scored[0][1];
-      let pick2 = scored[0][0];
+      let pick3 = scored[0][0];
       if (!o.exact && L < 2 && Math.abs(top) < 5e3) {
         const pool2 = scored.filter((s) => top - s[1] <= (L === 0 ? 60 + ease * 300 : 25)).slice(0, L === 0 ? 3 : 2);
-        pick2 = pool2[rng.int(pool2.length)][0];
+        pick3 = pool2[rng.int(pool2.length)][0];
       } else if (o.style === "complex" && Math.abs(top) < 5e3) {
         const pool2 = scored.filter((s) => top - s[1] <= 2);
-        pool2.sort((a, b) => g.val[c][b[0]] - g.val[c][a[0]]);
-        pick2 = pool2[0][0];
+        pool2.sort((a, b) => g2.val[c][b[0]] - g2.val[c][a[0]]);
+        pick3 = pool2[0][0];
       }
       const nv = (v) => v > 5e3 ? 1 : v < -5e3 ? -1 : Math.tanh(v / 900);
-      return done(pick2, nv(top), scored.slice(0, 3).map(([move, s]) => ({ move, score: nv(s), reason: this.reason(move) })), reached);
+      return done(pick3, nv(top), scored.slice(0, 3).map(([move, s]) => ({ move, score: nv(s), reason: this.reason(move) })), reached);
     }
   };
 
@@ -1114,9 +1114,9 @@
   var KEEP2 = [3, 2, 1, 1];
   var GAP = [28, 14, 0, 0];
   var JanggiAI = class {
-    constructor(g) {
-      this.g = g;
-      for (const k of g.seen) this.past.set(k, (this.past.get(k) ?? 0) + 1);
+    constructor(g2) {
+      this.g = g2;
+      for (const k of g2.seen) this.past.set(k, (this.past.get(k) ?? 0) + 1);
     }
     g;
     nodes = 0;
@@ -1136,12 +1136,12 @@
       if ((++this.nodes & 511) === 0 && now() > this.end) throw new Out2();
     }
     evaluate() {
-      const g = this.g, b = g.b;
-      let v = g.score;
-      v += (g.mobility(1) - g.mobility(2)) * 4;
+      const g2 = this.g, b = g2.b;
+      let v = g2.score;
+      v += (g2.mobility(1) - g2.mobility(2)) * 4;
       for (const side of [1, 2]) {
         let d = 0, atk = 0;
-        const k = g.king[side];
+        const k = g2.king[side];
         for (const t of PAL[k]) {
           const p = b[t];
           if (p && p >> 3 === side) d++;
@@ -1154,7 +1154,7 @@
         const s = d * 7 - atk * 7;
         v += side === 1 ? s : -s;
       }
-      return g.turn === 1 ? v + 10 : -v + 10;
+      return g2.turn === 1 ? v + 10 : -v + 10;
     }
     order(l, ply, tm) {
       const b = this.g.b, sc = this.sc[ply];
@@ -1179,7 +1179,7 @@
     }
     quiesce(alpha, beta, ply, q) {
       this.tick();
-      const g = this.g, me = g.turn, chk = g.attacked(g.king[me], 3 - me);
+      const g2 = this.g, me = g2.turn, chk = g2.attacked(g2.king[me], 3 - me);
       let best = -INF2;
       if (!chk || q > 5) {
         best = this.evaluate();
@@ -1187,21 +1187,21 @@
         if (best > alpha) alpha = best;
       }
       const l = this.buf[ply];
-      g.pseudo(l, !chk || q > 5);
+      g2.pseudo(l, !chk || q > 5);
       this.order(l, ply, 0);
       for (let i = 0; i < l.length; i++) {
-        const m = this.pickNext(l, ply, i), cap = g.b[to(m)];
+        const m = this.pickNext(l, ply, i), cap = g2.b[to(m)];
         if (!chk && best + MV[cap & 7] + 120 < alpha && (cap & 7) !== KING) continue;
-        g.make(m);
-        if (g.attacked(g.king[me], 3 - me)) {
-          g.unmake();
+        g2.make(m);
+        if (g2.attacked(g2.king[me], 3 - me)) {
+          g2.unmake();
           continue;
         }
         let v;
         try {
           v = -this.quiesce(-beta, -alpha, ply + 1, q + 1);
         } finally {
-          g.unmake();
+          g2.unmake();
         }
         if (v > best) best = v;
         if (v > alpha) alpha = v;
@@ -1211,20 +1211,20 @@
     }
     search(depth, alpha, beta, ply, nul) {
       this.tick();
-      const g = this.g, me = g.turn, chk = g.attacked(g.king[me], 3 - me);
+      const g2 = this.g, me = g2.turn, chk = g2.attacked(g2.king[me], 3 - me);
       if (chk && ply < 24) depth++;
       if (depth <= 0) return this.quiesce(alpha, beta, ply, 0);
-      const k = g.key();
+      const k = g2.key();
       if (this.path.includes(k) || (this.past.get(k) ?? 0) >= 2) return 0;
       let best = -INF2;
-      if (g.facing() && nul) {
+      if (g2.facing() && nul) {
         best = 0;
         if (best >= beta) return best;
         if (best > alpha) alpha = best;
       }
-      const h = (g.ha ^ me * 7989) & 524287;
+      const h = (g2.ha ^ me * 7989) & 524287;
       let tm = 0;
-      if (this.ttK[h] === g.hb) {
+      if (this.ttK[h] === g2.hb) {
         tm = this.ttM[h];
         if (this.ttD[h] >= depth) {
           const v = this.ttV[h], f = this.ttF[h];
@@ -1237,27 +1237,27 @@
         if (depth === 1 && st + 320 < alpha) return this.quiesce(alpha, beta, ply, 0);
       }
       if (!chk && nul && depth >= 3 && beta < MATE - 200) {
-        g.make(PASS);
+        g2.make(PASS);
         let v;
         try {
           v = -this.search(depth - 3, -beta, -beta + 1, ply + 1, false);
         } finally {
-          g.unmake();
+          g2.unmake();
         }
         if (v >= beta) return v;
       }
       const l = this.buf[ply];
-      g.pseudo(l);
+      g2.pseudo(l);
       this.order(l, ply, tm);
       const a0 = alpha;
       let bm = 0, n2 = 0;
       this.path.push(k);
       try {
         for (let i = 0; i < l.length; i++) {
-          const m = this.pickNext(l, ply, i), cap = g.b[to(m)];
-          g.make(m);
-          if (g.attacked(g.king[me], 3 - me)) {
-            g.unmake();
+          const m = this.pickNext(l, ply, i), cap = g2.b[to(m)];
+          g2.make(m);
+          if (g2.attacked(g2.king[me], 3 - me)) {
+            g2.unmake();
             continue;
           }
           n2++;
@@ -1271,7 +1271,7 @@
               if (v > alpha && v < beta) v = -this.search(depth - 1, -beta, -alpha, ply + 1, true);
             }
           } finally {
-            g.unmake();
+            g2.unmake();
           }
           if (v > best) {
             best = v;
@@ -1293,7 +1293,7 @@
         this.path.pop();
       }
       if (!n2) return chk ? -(MATE - ply) : this.evaluate();
-      this.ttK[h] = g.hb;
+      this.ttK[h] = g2.hb;
       this.ttV[h] = best;
       this.ttM[h] = bm;
       this.ttD[h] = depth;
@@ -1301,12 +1301,12 @@
       return best;
     }
     reason(m, v) {
-      const g = this.g, me = g.turn;
+      const g2 = this.g, me = g2.turn;
       if (m === PASS) return "움직이면 손해라 한 수 쉽니다.";
-      const was = g.inCheck(), p = g.b[from(m)] & 7, cap = g.b[to(m)] & 7, threatened = g.attacked(from(m), 3 - me);
-      g.make(m);
-      const chk = g.inCheck(), mate = chk && !g.legalMoves().length;
-      g.unmake();
+      const was = g2.inCheck(), p = g2.b[from(m)] & 7, cap = g2.b[to(m)] & 7, threatened = g2.attacked(from(m), 3 - me);
+      g2.make(m);
+      const chk = g2.inCheck(), mate = chk && !g2.legalMoves().length;
+      g2.unmake();
       const nm = (t, sd = me) => t === JOL ? sd === 1 ? "졸" : "병" : PNAME[t];
       const eul = (w2) => w2 + ("차포마사".includes(w2) ? "를" : "을");
       if (mate) return "외통입니다. 더 피할 곳이 없습니다.";
@@ -1315,32 +1315,32 @@
       if (cap) return `상대 ${eul(nm(cap, 3 - me))} 잡는 교환이 이득입니다.`;
       if (chk) return "장군을 불러 상대 응수를 강제합니다.";
       if (threatened && p !== JOL) return `공격받는 ${eul(nm(p))} 안전하게 옮깁니다.`;
-      if (g.ply < 16 && (p === MA || p === SANG)) return `${eul(nm(p))} 전개해 다음 공격을 준비합니다.`;
-      if (g.ply < 16 && p === JOL) return "길을 열어 차의 활동 범위를 넓힙니다.";
+      if (g2.ply < 16 && (p === MA || p === SANG)) return `${eul(nm(p))} 전개해 다음 공격을 준비합니다.`;
+      if (g2.ply < 16 && p === JOL) return "길을 열어 차의 활동 범위를 넓힙니다.";
       if (p === SA || p === KING) return "궁성의 수비 모양을 단단히 합니다.";
       if (p === CHA) return "차를 활동하기 좋은 줄로 옮깁니다.";
       return `${nm(p)}의 위치를 개선해 다음 위협을 만듭니다.`;
     }
     /** 쉬운 상대: 한 수 앞만 본다. 큰 기물을 잡히는 자리로 옮기지는 않지만, 공격받는 기물이나 공짜 기물을 놓칠 때가 있다 */
     easy(ease, rng, moves) {
-      const g = this.g, me = g.turn, op = 3 - me, oops = rng.float() < slip(ease), see = oops ? 0 : 1 - ease * 0.72, sgn = me === 1 ? 1 : -1, last = g.moves.length ? g.moves[g.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
+      const g2 = this.g, me = g2.turn, op = 3 - me, oops = rng.float() < slip(ease), see = oops ? 0 : 1 - ease * 0.72, sgn = me === 1 ? 1 : -1, last = g2.moves.length ? g2.moves[g2.moves.length - 1] : PASS, lastTo = last === PASS ? -1 : to(last);
       const noticed = /* @__PURE__ */ new Map();
       for (let s = 0; s < S; s++) {
-        const p = g.b[s];
-        if (p && p >> 3 === me && (p & 7) !== KING && g.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA && !oops ? Math.max(see, 0.7) : see));
+        const p = g2.b[s];
+        if (p && p >> 3 === me && (p & 7) !== KING && g2.attacked(s, op)) noticed.set(s, rng.float() < ((p & 7) === CHA && !oops ? Math.max(see, 0.7) : see));
       }
       let best = moves[0], bv = -INF2;
-      const base = g.score;
+      const base = g2.score;
       for (const m of moves) {
-        const f = from(m), t = to(m), v = MV[g.b[f] & 7], king = (g.b[f] & 7) === KING, cap = g.b[t] ? MV[g.b[t] & 7] : 0;
+        const f = from(m), t = to(m), v = MV[g2.b[f] & 7], king = (g2.b[f] & 7) === KING, cap = g2.b[t] ? MV[g2.b[t] & 7] : 0;
         let r = 0;
         if (cap && (t === lastTo && !oops || rng.float() < see)) r += cap;
         if (!king && noticed.get(f)) r += v * 0.7;
-        g.make(m);
-        const pos = (g.score - base) * sgn - cap;
-        if (!king && g.attacked(t, op) && rng.float() < (oops ? 0.25 : 1 - ease * (v >= 1300 ? 0.15 : 0.42))) r -= v * (g.attacked(t, me) ? 0.55 : 1);
-        if (g.inCheck()) r += 20 * (1 - ease);
-        g.unmake();
+        g2.make(m);
+        const pos = (g2.score - base) * sgn - cap;
+        if (!king && g2.attacked(t, op) && rng.float() < (oops ? 0.25 : 1 - ease * (v >= 1300 ? 0.15 : 0.42))) r -= v * (g2.attacked(t, me) ? 0.55 : 1);
+        if (g2.inCheck()) r += 20 * (1 - ease);
+        g2.unmake();
         r += pos * (1.2 - ease * 0.6) + rng.float() * (60 + ease * 190);
         if (r > bv) {
           bv = r;
@@ -1350,29 +1350,29 @@
       return best;
     }
     think(o) {
-      const t0 = now(), g = this.g, me = g.turn, L = o.level, rng = new Rng(o.seed + g.ply * 7919);
+      const t0 = now(), g2 = this.g, me = g2.turn, L = o.level, rng = new Rng(o.seed + g2.ply * 7919);
       this.end = t0 + o.ms;
       const nv = (v) => v > MATE - 200 ? 1 : v < -MATE + 200 ? -1 : Math.tanh(v / 1100);
       const done = (move, v, c, d) => ({ move, value: nv(v), cands: c.slice(0, 3).map(([m, s]) => ({ move: m, score: nv(s), reason: this.reason(m, s) })), depth: d, nodes: this.nodes, ms: now() - t0 });
-      const moves = g.legalMoves();
+      const moves = g2.legalMoves();
       if (!moves.length) return done(PASS, -1, [[PASS, 0]], 0);
       const ez = o.exact ? 0 : o.ease ?? 0;
       if (!(ez > 0.4 && rng.float() < ez * 0.97)) for (const m of moves) {
-        g.make(m);
-        const win = g.inCheck() && !g.legalMoves().length;
-        g.unmake();
+        g2.make(m);
+        const win = g2.inCheck() && !g2.legalMoves().length;
+        g2.unmake();
         if (win) return done(m, MATE, [[m, MATE]], 1);
       }
-      if (moves.length === 1 && g.inCheck()) return done(moves[0], 0, [[moves[0], 0]], 1);
+      if (moves.length === 1 && g2.inCheck()) return done(moves[0], 0, [[moves[0], 0]], 1);
       let scored = moves.map((m) => {
-        const c = g.b[to(m)];
+        const c = g2.b[to(m)];
         return [m, c ? MV[c & 7] : 0];
       });
       scored.sort((a, b) => b[1] - a[1]);
       if (!o.exact && o.ease && loose(o.ease, rng.float())) {
-        const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g.score;
+        const m = this.easy(o.ease, rng, moves), v = (me === 1 ? 1 : -1) * g2.score;
         const r = done(m, v, [[m, v]], 1);
-        r.resign = g.ply > 30 && v < -1500 - 1500 * (1 - o.ease);
+        r.resign = g2.ply > 30 && v < -1500 - 1500 * (1 - o.ease);
         return r;
       }
       o.best?.(scored[0][0], 0);
@@ -1382,24 +1382,24 @@
       for (let d = 1; d <= maxD; d++) {
         const cur2 = [];
         let alpha = -INF2;
-        const ply = g.ply;
+        const ply = g2.ply;
         try {
-          this.path = [g.key()];
+          this.path = [g2.key()];
           for (const [m] of scored) {
-            g.make(m);
-            const k = g.key();
+            g2.make(m);
+            const k = g2.key();
             let v;
             const rep = this.past.get(k) ?? 0;
             if (rep >= 2) v = 0;
             else v = -this.search(d - 1, -INF2, -(alpha - slack - 1), 1, true);
             if (rep === 1 && v > 60) v -= 50;
-            g.unmake();
+            g2.unmake();
             cur2.push([m, v]);
             if (v > alpha) alpha = v;
           }
         } catch (x) {
           if (!(x instanceof Out2)) throw x;
-          while (g.ply > ply) g.unmake();
+          while (g2.ply > ply) g2.unmake();
           this.path = [];
           break;
         }
@@ -1410,12 +1410,12 @@
         if (Math.abs(scored[0][1]) > MATE - 200) break;
       }
       const top = scored[0][1];
-      let pick2 = scored[0][0];
+      let pick3 = scored[0][0];
       if (ease && Math.abs(top) < 2e4) {
-        const lastTo = g.moves.length && g.moves[g.moves.length - 1] !== PASS ? to(g.moves[g.moves.length - 1]) : -1, chk = g.inCheck();
+        const lastTo = g2.moves.length && g2.moves[g2.moves.length - 1] !== PASS ? to(g2.moves[g2.moves.length - 1]) : -1, chk = g2.inCheck();
         let list2 = scored;
         if (!chk && rng.float() < ease * 0.6) {
-          const q = scored.filter((s) => !g.b[to(s[0])] || to(s[0]) === lastTo);
+          const q = scored.filter((s) => !g2.b[to(s[0])] || to(s[0]) === lastTo);
           if (q.length) list2 = q;
         }
         const t2 = list2[0][1], tol = 40 + ease * 190;
@@ -1425,24 +1425,24 @@
           const r = v + (rng.float() - 0.5) * 2 * ease * 230;
           if (r > bv) {
             bv = r;
-            pick2 = m;
+            pick3 = m;
           }
         }
       } else if (!o.exact && Math.abs(top) < 2e4) {
         if (KEEP2[L] > 1) {
           const pool2 = scored.filter((s) => top - s[1] <= GAP[L]).slice(0, KEEP2[L]);
-          pick2 = pool2[rng.int(pool2.length)][0];
+          pick3 = pool2[rng.int(pool2.length)][0];
         } else if (o.style === "rook" || o.style === "safe") {
           const val = (m) => {
-            g.make(m);
-            const v = o.style === "rook" ? g.mobility(me) : -g.mobility(3 - me);
-            g.unmake();
+            g2.make(m);
+            const v = o.style === "rook" ? g2.mobility(me) : -g2.mobility(3 - me);
+            g2.unmake();
             return v;
           };
-          pick2 = scored.filter((s) => top - s[1] <= 6).map((s) => [s[0], val(s[0])]).sort((a, b) => b[1] - a[1])[0][0];
+          pick3 = scored.filter((s) => top - s[1] <= 6).map((s) => [s[0], val(s[0])]).sort((a, b) => b[1] - a[1])[0][0];
         }
       }
-      return done(pick2, top, scored, reached);
+      return done(pick3, top, scored, reached);
     }
   };
 
@@ -1581,21 +1581,21 @@
     ix(p) {
       return ((p / this.w | 0) - 1) * this.n + p % this.w - 1;
     }
-    addL(g, p) {
-      this.ln[g]++;
-      this.ls[g] += p;
-      this.lq[g] += p * p;
+    addL(g2, p) {
+      this.ln[g2]++;
+      this.ls[g2] += p;
+      this.lq[g2] += p * p;
     }
-    subL(g, p) {
-      this.ln[g]--;
-      this.ls[g] -= p;
-      this.lq[g] -= p * p;
+    subL(g2, p) {
+      this.ln[g2]--;
+      this.ls[g2] -= p;
+      this.lq[g2] -= p * p;
     }
-    atari(g) {
-      return this.ln[g] > 0 && this.ln[g] * this.lq[g] === this.ls[g] * this.ls[g];
+    atari(g2) {
+      return this.ln[g2] > 0 && this.ln[g2] * this.lq[g2] === this.ls[g2] * this.ls[g2];
     }
-    lib1(g) {
-      return this.ls[g] / this.ln[g];
+    lib1(g2) {
+      return this.ls[g2] / this.ln[g2];
     }
     place(p, k) {
       const last = this.emp[--this.en];
@@ -1639,14 +1639,14 @@
       this.nx[a] = this.nx[b];
       this.nx[b] = t;
     }
-    remove(g) {
-      const k = this.c[g];
-      let s = g, n2 = 0;
+    remove(g2) {
+      const k = this.c[g2];
+      let s = g2, n2 = 0;
       const list2 = [];
       do {
         list2.push(s);
         s = this.nx[s];
-      } while (s !== g);
+      } while (s !== g2);
       for (const p of list2) {
         this.c[p] = 0;
         this.ei[p] = this.en;
@@ -1706,8 +1706,8 @@
     }
     /** 중복 없는 활로 (최대 max까지) */
     libs(p, max = 99) {
-      const g = this.id[p], r = [];
-      let s = g;
+      const g2 = this.id[p], r = [];
+      let s = g2;
       do {
         for (const d of this.D) {
           const q = s + d;
@@ -1717,16 +1717,16 @@
           }
         }
         s = this.nx[s];
-      } while (s !== g);
+      } while (s !== g2);
       return r;
     }
     stones(p) {
-      const g = this.id[p], r = [];
-      let s = g;
+      const g2 = this.id[p], r = [];
+      let s = g2;
       do {
         r.push(s);
         s = this.nx[s];
-      } while (s !== g);
+      } while (s !== g2);
       return r;
     }
     eye(p, k) {
@@ -1934,14 +1934,14 @@
             }
             const m = b.lib1(b.id[q]);
             if (b.ok(m)) {
-              let free2 = 0;
+              let free3 = 0;
               for (const e of b.D) {
                 const z2 = m + e;
-                if (!c[z2]) free2++;
-                else if (c[z2] === k && b.id[z2] !== b.id[q] && !b.atari(b.id[z2])) free2 += 2;
-                else if (c[z2] === o && b.atari(b.id[z2])) free2 += 2;
+                if (!c[z2]) free3++;
+                else if (c[z2] === k && b.id[z2] !== b.id[q] && !b.atari(b.id[z2])) free3 += 2;
+                else if (c[z2] === o && b.atari(b.id[z2])) free3 += 2;
               }
-              if (free2 >= 2) return m;
+              if (free3 >= 2) return m;
             }
           }
         }
@@ -1969,11 +1969,11 @@
         if (!v) {
           lib++;
         } else if (v === k) {
-          const g = b.id[q];
-          sz += b.cs[g];
-          if (!b.atari(g)) {
+          const g2 = b.id[q];
+          sz += b.cs[g2];
+          if (!b.atari(g2)) {
             l++;
-            if (b.ln[g] > 4) return false;
+            if (b.ln[g2] > 4) return false;
           }
         } else if (v === 3 - k && b.atari(b.id[q])) return false;
       }
@@ -2024,10 +2024,10 @@
   var DEPTH3 = [2, 3, 4, 12];
   var SIMS = [400, 1800, 8e3, 2e5];
   var BadukAI = class {
-    constructor(g) {
-      this.g = g;
-      this.sim = new Sim(g.n);
-      this.komi = g.komi;
+    constructor(g2) {
+      this.g = g2;
+      this.sim = new Sim(g2.n);
+      this.komi = g2.komi;
     }
     g;
     sim;
@@ -2071,13 +2071,13 @@
       for (let y = 1; y <= b.n; y++) for (let x = 1; x <= b.n; x++) {
         const p = y * b.w + x, v = b.c[p];
         if (v !== 1 && v !== 2) continue;
-        const g = b.id[p];
-        if (done.has(g)) continue;
-        done.add(g);
-        const sz = b.cs[g], near = !full && b.last && this.dist(b, p, b.last) > 9 + sz;
+        const g2 = b.id[p];
+        if (done.has(g2)) continue;
+        done.add(g2);
+        const sz = b.cs[g2], near = !full && b.last && this.dist(b, p, b.last) > 9 + sz;
         if (near) continue;
-        if (b.atari(g)) {
-          const l = b.lib1(g);
+        if (b.atari(g2)) {
+          const l = b.lib1(g2);
           if (v === o) {
             const esc2 = escapes(b, p);
             add(l, (esc2 ? 9 : 3.5) + Math.min(14, sz * 2.2), `단수에 몰린 돌 ${sz}개를 따냅니다.`);
@@ -2138,12 +2138,12 @@
         else if (ln === 1) s -= 1.2;
         else if (ln === 2 && early && !contact) s -= 2;
         if (contact === k && !pat) s -= 0.7;
-        let free2 = 0, own = 0;
+        let free3 = 0, own = 0;
         for (const d of b.D) {
-          if (!b.c[p + d]) free2++;
+          if (!b.c[p + d]) free3++;
           else if (b.c[p + d] === k) own++;
         }
-        if (free2 <= 1) {
+        if (free3 <= 1) {
           const [l, sz] = b.after(p);
           if (l <= 1) {
             const t = tmp(b, 4);
@@ -2231,12 +2231,12 @@
       return sc;
     }
     /** 모의 종국으로 본 각 점의 주인 (-1 백 ~ 1 흑) 과 사석 */
-    ownership(count, b = this.g.b) {
+    ownership(count2, b = this.g.b) {
       const S5 = this.sim;
       S5.own.fill(0);
       const t = new Board(b.n);
       S5.rng = new Rng(4242);
-      for (let i = 0; i < count; i++) {
+      for (let i = 0; i < count2; i++) {
         t.copy(b);
         t.passes = 0;
         if (i & 1) {
@@ -2247,11 +2247,11 @@
         S5.run(t, false);
       }
       const r = new Float32Array(b.n * b.n);
-      for (let i = 0; i < r.length; i++) r[i] = S5.own[b.pt(i)] / count;
+      for (let i = 0; i < r.length; i++) r[i] = S5.own[b.pt(i)] / count2;
       return r;
     }
-    dead(count = 240) {
-      const b = this.g.b, ow = this.ownership(count), r = [], done = /* @__PURE__ */ new Set();
+    dead(count2 = 240) {
+      const b = this.g.b, ow = this.ownership(count2), r = [], done = /* @__PURE__ */ new Set();
       for (let i = 0; i < ow.length; i++) {
         const p = b.pt(i), v = b.c[p];
         if (v !== 1 && v !== 2 || done.has(b.id[p])) continue;
@@ -2264,7 +2264,7 @@
     }
     /** 첫 수순: 빈 귀 → 접근·굳힘. 붙은 싸움이 생기면 null 을 돌려 수읽기로 넘긴다 */
     opening(rng, exact) {
-      const g = this.g, b = g.b, n2 = b.n, k = b.turn;
+      const g2 = this.g, b = g2.b, n2 = b.n, k = b.turn;
       const lim = n2 === 9 ? 2 : n2 === 13 ? 7 : 14;
       if (b.moves >= lim) return null;
       const P = (x, y) => y * b.w + x;
@@ -2279,7 +2279,7 @@
       const a = n2 === 9 ? 3 : 4;
       const z2 = n2 + 1 - a, m = (n2 + 1) / 2;
       if (n2 === 9) {
-        if (b.moves === 0 && !g.set.handicap) return [{ p: P(5, 5), why: "9줄에서는 천원이 네 귀를 함께 바라봅니다." }];
+        if (b.moves === 0 && !g2.set.handicap) return [{ p: P(5, 5), why: "9줄에서는 천원이 네 귀를 함께 바라봅니다." }];
         if (b.moves === 1 && !b.c[P(5, 5)]) return [{ p: P(5, 5), why: "중앙을 먼저 차지해 균형을 맞춥니다." }];
         return null;
       }
@@ -2315,7 +2315,7 @@
       return out.length ? out : null;
     }
     think(o) {
-      const t0 = now(), g = this.g, b = g.b, k = b.turn, L = o.level, rng = new Rng(o.seed + b.moves * 7919);
+      const t0 = now(), g2 = this.g, b = g2.b, k = b.turn, L = o.level, rng = new Rng(o.seed + b.moves * 7919);
       const ease = o.exact ? 0 : o.ease ?? 0;
       this.keep = KEEP3[L];
       this.maxD = DEPTH3[L];
@@ -2332,13 +2332,13 @@
       let ow = null;
       if (late || b.passes) ow = this.ownership(Math.min(160, L * 40 + 60));
       if (b.passes === 1 && late) {
-        const s = g.score(this.dead(120)), d = (k === 1 ? 1 : -1) * (s.black - s.white);
+        const s = g2.score(this.dead(120)), d = (k === 1 ? 1 : -1) * (s.black - s.white);
         if (d > 0) return done(0, 1, [{ move: PASS, score: 1, reason: "더 둘 곳이 없고 집이 앞섭니다." }], 1);
       }
       this.root = { m: 0, v: 0, w: 0, av: 0, aw: 0, pv: 0, pw: 0, ch: null };
       this.expand(this.root, b, this.keep, true);
       const why = new Map(this.cands(b, true).map((e) => [e.p, e.why]));
-      let ch = this.root.ch.filter((c) => c.m && g.legal(b.ix(c.m)));
+      let ch = this.root.ch.filter((c) => c.m && g2.legal(b.ix(c.m)));
       if (ow) {
         const settled = (p) => {
           const v = ow[b.ix(p)];
@@ -2351,7 +2351,7 @@
         };
         let live = ch.filter((c) => !settled(c.m));
         if (live.length < 3) {
-          const more = this.cands(b, true).filter((e) => !settled(e.p) && g.legal(b.ix(e.p)) && !live.some((c) => c.m === e.p)).slice(0, this.keep);
+          const more = this.cands(b, true).filter((e) => !settled(e.p) && g2.legal(b.ix(e.p)) && !live.some((c) => c.m === e.p)).slice(0, this.keep);
           live = live.concat(more.map((e) => ({ m: e.p, v: 0, w: 0, av: 0, aw: 0, pv: 10, pw: 5 + Math.max(-3, Math.min(3, e.s * 0.3)), ch: null })));
         }
         ch = live;
@@ -2435,12 +2435,12 @@
     return { b };
   }
   function think(s, moves, opt) {
-    const g = build(s, moves);
-    return g.o ? new OmokAI(g.o).think(opt) : g.j ? new JanggiAI(g.j).think(opt) : new BadukAI(g.b).think(opt);
+    const g2 = build(s, moves);
+    return g2.o ? new OmokAI(g2.o).think(opt) : g2.j ? new JanggiAI(g2.j).think(opt) : new BadukAI(g2.b).think(opt);
   }
   function deadStones(s, moves) {
-    const g = build(s, moves);
-    return new BadukAI(g.b).dead(320);
+    const g2 = build(s, moves);
+    return new BadukAI(g2.b).dead(320);
   }
 
   // src/story.ts
@@ -2575,12 +2575,12 @@
     ["석정의 머리카락", "조휴", "j", 70, 72, "주방이 머리카락을 잘라 거짓 맹세를 믿게 한다.", "머리카락까지 자른 자를 의심할 수는 없지.", "세 갈래 군사가 골짜기를 닫는다."],
     ["장강의 주인", "사마의", 19, 86, 83, "황제의 자리에 오르기 전날 밤, 위나라에서 말 없는 사신이 왔다.", "강은 흐르고 사람은 늙지요. 나는 기다릴 줄 압니다.", "새벽 물안개 사이로 강동의 돛이 모두 오른다."]
   ];
-  var conv = (rows) => rows.map(([title, rival, g, x, y, intro, line, outro], i) => ({
+  var conv = (rows) => rows.map(([title, rival, g2, x, y, intro, line, outro], i) => ({
     no: i + 1,
     title,
     rival,
-    game: g === "o" ? "omok" : g === "j" ? "janggi" : "baduk",
-    size: typeof g === "number" ? g : g === "o" ? 15 : 0,
+    game: g2 === "o" ? "omok" : g2 === "j" ? "janggi" : "baduk",
+    size: typeof g2 === "number" ? g2 : g2 === "o" ? 15 : 0,
     level: Math.floor(i / 10),
     power: 0.5 + i % 10 / 18,
     x,
@@ -2603,6 +2603,126 @@
   var styleOf = (n2) => n2 === "여포" ? "rook" : n2 === "제갈량" ? "complex" : n2 === "사마의" ? "safe" : "";
   var STYLE_TEXT = { rook: "비슷한 수라면 차의 활동을 넓힌다", complex: "비슷한 수라면 복합 위협을 고른다", safe: "비슷한 수라면 안전과 실리를 고른다", "": "형세에 따라 고르게 둔다" };
   var FREE_RIVALS = ["유비", "관우", "장비", "제갈량", "조운", "황충", "마초", "조조", "장료", "하후돈", "사마의", "손권", "주유", "여몽", "육손", "여포", "원소", "동탁", "장각", "맹획"];
+
+  // src/ui/town.ts
+  var CATS = [["make", "수입"], ["home", "건물"], ["wall", "성벽"], ["land", "길과 물"], ["tree", "꽃과 나무"], ["deco", "장식"]];
+  var g = (id, name, cat2, s, cost, pros2, lv, note, x = {}) => ({ id, name, cat: cat2, s, cost, pros: pros2, lv, note, ...x });
+  var GOODS = [
+    g("field", "논밭", "make", [2, 2], 150, 2, 1, "곡식을 거두는 너른 밭", { inc: 3, max: 6, flat: true }),
+    g("farm", "농가", "make", [2, 2], 300, 4, 1, "닭을 치고 짚을 쌓는 집", { inc: 5, max: 4 }),
+    g("tea", "차밭", "make", [2, 2], 500, 4, 2, "푸른 찻잎이 자라는 이랑", { inc: 6, max: 4, flat: true }),
+    g("market", "장터", "make", [2, 2], 800, 7, 2, "과일과 그릇을 파는 좌판", { inc: 10, max: 3 }),
+    g("inn", "주막", "make", [2, 2], 900, 8, 2, "길손이 쉬어 가는 이층집", { inc: 10, max: 2 }),
+    g("smith", "대장간", "make", [2, 2], 1400, 9, 3, "창검과 농기구를 벼리는 곳", { inc: 14, max: 2 }),
+    g("cart", "상단 수레", "make", [1, 2], 1500, 6, 3, "먼 고을과 장사하는 수레", { inc: 14, max: 2 }),
+    g("silk", "비단집", "make", [2, 2], 2200, 12, 4, "물들인 비단을 말리는 마당", { inc: 18, max: 2 }),
+    g("ding", "청동 세발솥", "make", [1, 1], 2500, 10, 4, "풍년을 비는 향이 오르는 솥", { inc: 18, max: 1 }),
+    g("toad", "황금 두꺼비", "make", [1, 1], 3200, 10, 4, "재물을 부른다는 두꺼비", { inc: 22, max: 1 }),
+    g("giwon", "기원", "make", [3, 3], 5e3, 25, 5, "고수들이 모여 바둑을 두는 집", { inc: 34, max: 1 }),
+    g("mint", "주전소", "make", [3, 3], 9e3, 30, 7, "엽전을 찍어 내는 관청", { inc: 55, max: 1 }),
+    g("choga", "초가집", "home", [1, 1], 100, 2, 1, "볏짚을 얹은 작은 집"),
+    g("giwa", "기와집", "home", [2, 2], 500, 7, 1, "담장을 두른 기와집"),
+    g("school", "서당", "home", [2, 2], 900, 10, 2, "아이들이 글을 읽는 마당"),
+    g("well", "우물", "home", [1, 1], 250, 4, 1, "지붕을 얹은 마을 우물"),
+    g("pavilion", "정자", "home", [2, 2], 800, 10, 2, "차를 마시는 육각 정자"),
+    g("barracks", "병영", "home", [3, 2], 1600, 16, 3, "병사들이 창술을 익히는 곳"),
+    g("shrine", "사당", "home", [2, 2], 1500, 15, 3, "충신을 기리는 붉은 사당"),
+    g("pagoda3", "삼층탑", "home", [1, 1], 1400, 14, 3, "아담한 삼층 목탑"),
+    g("altar", "제단", "home", [2, 2], 1800, 16, 4, "하늘에 제를 올리는 단"),
+    g("tower", "누각", "home", [2, 2], 2800, 26, 5, "성 안을 굽어보는 누각"),
+    g("pagoda7", "칠층탑", "home", [2, 2], 5e3, 45, 6, "멀리서도 보이는 높은 탑"),
+    g("wall", "성벽", "wall", [1, 1], 40, 1, 1, "이어 붙이는 돌 성벽"),
+    g("corner", "모퉁이 성루", "wall", [1, 1], 180, 3, 1, "성벽이 꺾이는 자리"),
+    g("gate", "성문", "wall", [3, 1], 1e3, 14, 2, "문루를 올린 큰 성문"),
+    g("watch", "망루", "wall", [1, 1], 500, 7, 2, "멀리 살피는 나무 망루"),
+    g("road", "돌길", "land", [1, 1], 15, 0, 1, "네모난 돌을 깐 길", { flat: true }),
+    g("dirt", "흙길", "land", [1, 1], 5, 0, 1, "다져진 흙길", { flat: true }),
+    g("water", "물길", "land", [1, 1], 20, 0, 1, "이어 붙이면 강이 됩니다", { flat: true }),
+    g("bridge", "구름다리", "land", [1, 1], 200, 3, 1, "물길 위에 놓는 붉은 다리"),
+    g("pond", "연못", "land", [2, 2], 400, 6, 1, "연꽃과 잉어가 있는 못"),
+    g("pine", "소나무", "tree", [1, 1], 60, 1, 1, "굽은 줄기의 푸른 솔", { fit: true }),
+    g("plum", "매화나무", "tree", [1, 1], 80, 1, 1, "분홍 꽃이 핀 나무", { fit: true }),
+    g("maple", "단풍나무", "tree", [1, 1], 80, 1, 1, "붉게 물든 나무", { fit: true }),
+    g("willow", "버드나무", "tree", [1, 1], 90, 1, 1, "물가에 어울리는 나무", { fit: true }),
+    g("bamboo", "대숲", "tree", [1, 1], 90, 1, 1, "바람에 우는 대나무", { fit: true }),
+    g("flower", "꽃밭", "tree", [1, 1], 40, 1, 1, "색색의 들꽃", { flat: true }),
+    g("rock", "괴석", "tree", [1, 1], 50, 1, 1, "멋스러운 바위", { fit: true }),
+    g("lantern", "석등", "deco", [1, 1], 120, 2, 1, "불을 밝힌 돌등", { fit: true }),
+    g("redlamp", "홍등", "deco", [1, 1], 120, 2, 1, "붉은 등을 단 기둥", { fit: true }),
+    g("banner", "나라 깃발", "deco", [1, 1], 100, 2, 1, "내 나라의 빛깔을 담은 깃발", { fit: true }),
+    g("gotable", "돌 바둑판", "deco", [1, 1], 250, 3, 1, "마주 앉아 두는 바둑판", { fit: true }),
+    g("drum", "큰 북", "deco", [1, 1], 350, 4, 2, "때를 알리는 북", { fit: true }),
+    g("lion", "돌사자", "deco", [1, 1], 400, 5, 2, "문을 지키는 사자상", { fit: true }),
+    g("crane", "학 한 쌍", "deco", [1, 1], 300, 4, 2, "뜰을 거니는 두루미", { fit: true }),
+    g("chariot", "병거", "deco", [1, 2], 900, 9, 3, "흑마와 백마가 끄는 수레"),
+    g("general", "장수의 석상", "deco", [1, 1], 1500, 14, 4, "말을 탄 장수의 모습", { fit: true }),
+    g("dragon", "황룡상", "deco", [2, 2], 8e3, 70, 7, "여의주를 품은 황금 용")
+  ];
+  var PAL2 = g("palace", "궁궐", "home", [3, 3], 0, 5, 1, "도성의 중심. 도성이 크면 함께 커집니다");
+  var BY = new Map([...GOODS, PAL2].map((x) => [x.id, x]));
+  var good = (id) => BY.get(id);
+  var STEPS = [["작은 마을", 10, 0, 0], ["고을", 12, 25, 300], ["성읍", 14, 60, 900], ["군성", 16, 120, 2200], ["주성", 18, 200, 4500], ["큰 도성", 20, 310, 8e3], ["왕성", 22, 450, 14e3], ["황성", 24, 620, 24e3]];
+  var LIMIT = 420;
+  var HOURS = 12;
+  var half = (c) => STEPS[c.lv - 1][1] / 2;
+  var pros = (c) => c.put.reduce((a, p) => a + good(p[0]).pros, 0);
+  var palaceInc = (c) => c.lv * 3;
+  var rate = (c) => c.put.reduce((a, p) => a + (good(p[0]).inc ?? 0), 0) + palaceInc(c);
+  var count = (c, id) => c.put.filter((p) => p[0] === id).length + (c.bag[id] ?? 0);
+  var dim = (id, r) => {
+    const [w2, d] = good(id).s;
+    return r % 2 ? [d, w2] : [w2, d];
+  };
+  function free(c, id, x, y, r, skip = -1) {
+    const [w2, d] = dim(id, r), h = half(c);
+    if (x < -h || y < -h || x + w2 > h || y + d > h) return false;
+    return c.put.every((p, i) => {
+      if (i === skip) return true;
+      const [a, b] = dim(p[0], p[3]);
+      return x >= p[1] + a || p[1] >= x + w2 || y >= p[2] + b || p[2] >= y + d;
+    });
+  }
+  function spot(c, id, r, x, y) {
+    let best = null, bd = 1e9;
+    const h = half(c);
+    for (let a = -h; a < h; a++) for (let b = -h; b < h; b++) {
+      const q = (a - x) ** 2 + (b - y) ** 2;
+      if (q < bd && free(c, id, a, b, r)) {
+        bd = q;
+        best = [a, b];
+      }
+    }
+    return best;
+  }
+  var newCity = (name, realm) => ({ name, realm, lv: 1, at: Date.now(), carry: 0, bag: { plum: 1, lantern: 2 }, put: [["palace", -2, -4, 0, 1], ["road", -1, -1, 0, 1], ["road", -1, 0, 0, 1], ["road", -1, 1, 0, 1], ["road", -1, 2, 0, 1], ["road", -1, 3, 0, 1], ["road", -1, 4, 0, 1], ["choga", -3, 0, 0, 1], ["choga", -3, 2, 3, 1], ["field", 1, 1, 0, 1], ["pine", 3, -4, 0, 1], ["pine", -4, -4, 1, 2], ["plum", 2, -2, 0, 1], ["banner", 1, 0, 0, 1], ["flower", -5, 3, 0, 1]] });
+  function collect() {
+    const c = S2.city;
+    if (!c) return 0;
+    const now2 = Date.now(), dt = Math.min(Math.max(0, now2 - c.at), HOURS * 36e5);
+    c.at = now2;
+    c.carry += rate(c) * dt / 36e5;
+    const n2 = Math.floor(c.carry + 1e-9);
+    if (n2 > 0) {
+      c.carry -= n2;
+      S2.coins += n2;
+      save();
+    }
+    return n2;
+  }
+  function checkCity(c) {
+    try {
+      if (!c || typeof c.name !== "string" || !["wei", "shu", "wu"].includes(c.realm) || !Array.isArray(c.put) || typeof c.bag !== "object") return void 0;
+      c.lv = Math.min(STEPS.length, Math.max(1, c.lv | 0));
+      if (!Number.isFinite(c.at)) c.at = Date.now();
+      if (!Number.isFinite(c.carry)) c.carry = 0;
+      c.put = c.put.filter((p) => Array.isArray(p) && BY.has(p[0]) && p.slice(1, 5).every(Number.isInteger)).slice(0, LIMIT);
+      for (const k of Object.keys(c.bag)) if (!BY.has(k) || !(c.bag[k] > 0)) delete c.bag[k];
+      if (!c.put.some((p) => p[0] === "palace")) return void 0;
+      return c;
+    } catch {
+      return void 0;
+    }
+  }
 
   // src/ui/store.ts
   var fresh = () => ({
@@ -2638,6 +2758,10 @@
       delete s.realm;
     }
     if (x.cfg && typeof x.cfg.voice !== "number") x.cfg.voice = 100;
+    if (x.city) {
+      x.city = checkCity(x.city);
+      if (!x.city) delete x.city;
+    }
     return x;
   }
   function valid(x) {
@@ -2724,9 +2848,9 @@
     busy = true;
     try {
       const t = db.transaction("kv", "readwrite"), st = t.objectStore("kv"), snap = JSON.parse(JSON.stringify(S2));
-      const g = st.get("now");
-      g.onsuccess = () => {
-        if (valid(g.result)) st.put(g.result, "prev");
+      const g2 = st.get("now");
+      g2.onsuccess = () => {
+        if (valid(g2.result)) st.put(g2.result, "prev");
         st.put(snap, "now");
       };
       const fin = () => {
@@ -2766,9 +2890,125 @@
   var doneOf = (t) => Object.values(t.prog).reduce((a, r) => a + Object.keys(r).length, 0);
   var XP = [30, 80, 200, 500];
   var COIN = [100, 250, 600, 1500];
+  var prize = (skill, no, first) => Math.round((60 + no * 9) * (1 + skill / 33) / 10) * 10 * (first ? 2 : 1);
+  var LESSON = 30;
   var uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
+  // src/ui/sets.ts
+  var SETS = [
+    { id: "ts1", realm: "wei", name: "패왕의 길", seal: "霸", cost: 3e3, note: "검푸른 철갑과 금빛 무늬", wood: ["#33465c", "#16212f", "#d8b463", "#0c131c"], motif: "fret", stone: ["#4b617c", "#060b12", "#f6ecd0", "#bfa76a"], ring: "#d8b463", body: ["#eef3fa", "#8fa3bb"] },
+    { id: "ts2", realm: "wei", name: "동작대의 봄", seal: "臺", cost: 5e3, note: "구리 기와 아래 잔치 자리", wood: ["#d7b98a", "#9c7344", "#3c2411", "#5f7f71"], motif: "cloud", stone: ["#6e9384", "#1b3a30", "#fff6e0", "#dcb983"], ring: "#c98f45", body: ["#eef8ef", "#98b9a4"] },
+    { id: "ts3", realm: "wei", name: "북방의 눈", seal: "雪", cost: 7e3, note: "얼어붙은 강과 서리꽃", wood: ["#e3edf2", "#a9c0cd", "#2c4a5e", "#6f8fa3"], motif: "snow", stone: ["#4d7591", "#0c2436", "#ffffff", "#b9d2e0"], ring: "#9fc4d8", body: ["#ffffff", "#b4cbd8"] },
+    { id: "ts4", realm: "shu", name: "도원결의", seal: "桃", cost: 3e3, note: "복숭아꽃 흩날리는 맹세", wood: ["#f6d7cf", "#dca195", "#5d2330", "#a8586a"], motif: "blossom", stone: ["#8b3a4e", "#31090f", "#fff5f5", "#f0b9c4"], ring: "#f3a9ba", body: ["#fff6f4", "#eeb9b8"] },
+    { id: "ts5", realm: "shu", name: "와룡의 죽림", seal: "龍", cost: 5e3, note: "푸른 대숲 속 초당", wood: ["#cfdba6", "#8fa65c", "#25401c", "#4f6b31"], motif: "bamboo", stone: ["#3f7350", "#0b2413", "#fbfff0", "#cbdca6"], ring: "#a9c668", body: ["#f9ffe9", "#b9cf8e"] },
+    { id: "ts6", realm: "shu", name: "오호대장", seal: "虎", cost: 8e3, note: "다섯 범의 붉은 깃발", wood: ["#d98a3d", "#9b4417", "#2a0f05", "#5c1d0a"], motif: "scale", stone: ["#5c2312", "#140502", "#fff0c8", "#e3a63e"], ring: "#ffcf66", body: ["#fff3d2", "#e0a24a"] },
+    { id: "ts7", realm: "wu", name: "강동의 물결", seal: "江", cost: 3e3, note: "장강의 푸른 물결", wood: ["#9fd0cd", "#4d918f", "#0c3a40", "#1f5f63"], motif: "wave", stone: ["#2c7480", "#04222a", "#f5ffff", "#a9dad8"], ring: "#d9f3ee", body: ["#f2fffd", "#93c9c4"] },
+    { id: "ts8", realm: "wu", name: "적벽의 불길", seal: "火", cost: 6e3, note: "밤강을 태우는 화공", wood: ["#7c1f14", "#330705", "#ffb54d", "#1c0302"], motif: "flame", stone: ["#3b2a2a", "#050202", "#ffe2a6", "#f0772b"], ring: "#ff9a3c", body: ["#ffe9c0", "#e88a42"] },
+    { id: "ts9", realm: "wu", name: "주랑의 거문고", seal: "琴", cost: 8e3, note: "달빛 아래 일곱 줄", wood: ["#6c5486", "#35254c", "#ead9b0", "#211534"], motif: "string", stone: ["#5a4580", "#120a22", "#fdf8ff", "#cdb9e2"], ring: "#e0c5ff", body: ["#fbf4ff", "#bda7d3"] },
+    { id: "ts10", realm: "all", name: "천하통일", seal: "天", cost: 15e3, note: "세 나라를 아우른 황금빛", wood: ["#f7e3a4", "#d3a440", "#5a1710", "#8f1f1a"], motif: "sun", stone: ["#7b1a14", "#240403", "#fffdf2", "#f1d27a"], ring: "#ffe08a", body: ["#fffbe6", "#e6bd55"] }
+  ];
+  var setOf = (id) => SETS.find((x) => x.id === id);
+  function motif(c, k, W, H, col) {
+    c.save();
+    c.strokeStyle = c.fillStyle = col;
+    c.globalAlpha = 0.15;
+    const u = W / 12;
+    c.lineWidth = Math.max(1, W / 420);
+    let s = 7;
+    const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    const arc = (x, y, q, a = 0, b = 7) => {
+      c.beginPath();
+      c.arc(x, y, q, a, b);
+      c.stroke();
+    };
+    if (k === "wave" || k === "scale") {
+      const q = k === "wave" ? u : u * 0.62;
+      for (let j = -1; j * q * 0.5 < H + q; j++) for (let i = -1; i * q * 2 < W + q * 2; i++) for (const m of k === "wave" ? [1, 0.72, 0.44] : [1, 0.8]) arc(i * q * 2 + (j % 2 ? q : 0), j * q * 0.5 + q, q * m, Math.PI, Math.PI * 2);
+    } else if (k === "fret") {
+      const q = u * 1.2;
+      for (let y = 0; y < H; y += q) for (let x = 0; x < W; x += q) {
+        c.beginPath();
+        [[0.1, 0.9], [0.1, 0.1], [0.9, 0.1], [0.9, 0.7], [0.35, 0.7], [0.35, 0.38], [0.64, 0.38]].forEach(([a, b], i) => c[i ? "lineTo" : "moveTo"](x + a * q, y + b * q));
+        c.stroke();
+      }
+    } else if (k === "cloud") for (let i = 0; i < 20; i++) {
+      const x = r() * W, y = r() * H, q = u * (0.5 + r() * 0.5);
+      for (const [a, b, m] of [[-1, 0, 0.6], [0, -0.35, 0.85], [1, 0, 0.65]]) {
+        arc(x + a * q, y + b * q, q * m, Math.PI, Math.PI * 2.05);
+        arc(x + a * q, y + b * q, q * m * 0.5, Math.PI * 0.9, Math.PI * 2.4);
+      }
+      c.beginPath();
+      c.moveTo(x - q * 1.9, y);
+      c.lineTo(x + q * 2, y);
+      c.stroke();
+    }
+    else if (k === "snow") for (let i = 0; i < 24; i++) {
+      const x = r() * W, y = r() * H, q = u * (0.3 + r() * 0.5);
+      for (let a = 0; a < 6; a++) {
+        c.save();
+        c.translate(x, y);
+        c.rotate(a * Math.PI / 3);
+        c.beginPath();
+        c.moveTo(0, 0);
+        c.lineTo(0, -q);
+        c.moveTo(0, -q * 0.6);
+        c.lineTo(q * 0.25, -q * 0.85);
+        c.moveTo(0, -q * 0.6);
+        c.lineTo(-q * 0.25, -q * 0.85);
+        c.stroke();
+        c.restore();
+      }
+    }
+    else if (k === "blossom") for (let i = 0; i < 28; i++) {
+      const x = r() * W, y = r() * H, q = u * (0.22 + r() * 0.28), t = r() * 6;
+      for (let a = 0; a < 5; a++) {
+        c.beginPath();
+        c.ellipse(x + Math.cos(t + a * 1.257) * q * 0.62, y + Math.sin(t + a * 1.257) * q * 0.62, q * 0.52, q * 0.4, t + a * 1.257, 0, 7);
+        c.fill();
+      }
+    }
+    else if (k === "bamboo") {
+      for (const [x, w2] of [[0.06, 0.5], [0.13, 0.34], [0.9, 0.5], [0.82, 0.3], [0.96, 0.28]]) {
+        for (let y = -r() * u; y < H; y += u * 1.5) {
+          c.fillRect(x * W - w2 * u / 2, y, w2 * u, u * 1.42);
+          if (r() < 0.6) for (const d of [-1, 1]) {
+            c.beginPath();
+            c.ellipse(x * W + d * u * 0.9, y + u * 0.35, u * 0.8, u * 0.14, d * 0.45, 0, 7);
+            c.fill();
+          }
+        }
+      }
+    } else if (k === "flame") for (let i = 0; i < 13; i++) {
+      const x = i * W / 12, q = H * (0.16 + r() * 0.26);
+      c.beginPath();
+      c.moveTo(x - u * 0.9, H);
+      c.bezierCurveTo(x - u, H - q * 0.5, x + u * 0.5, H - q * 0.6, x + (r() - 0.5) * u, H - q);
+      c.bezierCurveTo(x + u * 1.3, H - q * 0.55, x + u * 0.5, H - q * 0.3, x + u * 0.9, H);
+      c.fill();
+    }
+    else if (k === "string") {
+      for (let i = 0; i < 7; i++) {
+        c.fillRect(W * (0.14 + i * 0.12), 0, Math.max(1, W / 300 * (1 + i * 0.25)), H);
+      }
+      for (const q of [1.6, 2.3, 3]) arc(W * 0.5, H * 0.5, u * q);
+    } else if (k === "sun") {
+      c.translate(W / 2, H / 2);
+      for (let i = 0; i < 24; i++) {
+        c.rotate(Math.PI / 12);
+        c.beginPath();
+        c.moveTo(u * 1.3, 0);
+        c.lineTo(W, -u * 0.42);
+        c.lineTo(W, u * 0.42);
+        c.fill();
+      }
+      arc(0, 0, u * 1.1);
+    }
+    c.restore();
+  }
+
   // src/ui/board.ts
+  var trial = { on: null };
+  var eq = (k) => trial.on?.[k] ?? S2.equip[k];
   var WOOD = { b0: ["#efc987", "#c98a42", "#4a2a10", "#7a4517"], b1: ["#e9dfae", "#c6b573", "#4f4a1c", "#8c7f3d"], b2: ["#a9d8c6", "#5fa08c", "#12443a", "#2c6b5c"], b3: ["#8a3324", "#511610", "#f0c987", "#2e0b07"], b4: ["#2a2622", "#0e0c0b", "#d9ac5a", "#8a6424"] };
   var STONE = { s0: ["#6b6b78", "#050609", "#ffffff", "#c9c4b6"], s1: ["#4f8f7c", "#06241d", "#f4fff9", "#b4d3c4"], s2: ["#8c4a3c", "#260906", "#ffe9e6", "#eaa79d"], s3: ["#8b6a2e", "#120c04", "#f7f9fc", "#9aa4b0"] };
   var HAN = ["", "漢", "車", "包", "馬", "象", "士", "兵"];
@@ -2924,11 +3164,11 @@
       L.style.transform = `translate(${Math.max(0, Math.min(this.host.clientWidth - sz, ox - sz / 2))}px,${oy - sz - 46 < -60 ? oy + 46 : oy - sz - 46}px)`;
     }
     paintBase() {
-      const b = this.base = mk(this.cv.width, this.cv.height), c = b.getContext("2d"), W = b.width, H = b.height, [l, d, ink, rim] = WOOD[S2.equip.b] ?? WOOD.b0, dark = S2.equip.b === "b3" || S2.equip.b === "b4";
-      const g = c.createLinearGradient(0, 0, W, H);
-      g.addColorStop(0, l);
-      g.addColorStop(1, d);
-      c.fillStyle = g;
+      const b = this.base = mk(this.cv.width, this.cv.height), c = b.getContext("2d"), W = b.width, H = b.height, ds = setOf(eq("b")), [l, d, ink, rim] = ds?.wood ?? WOOD[eq("b")] ?? WOOD.b0, dark = ds ? parseInt(ink.slice(1, 3), 16) > 150 : eq("b") === "b3" || eq("b") === "b4";
+      const g2 = c.createLinearGradient(0, 0, W, H);
+      g2.addColorStop(0, l);
+      g2.addColorStop(1, d);
+      c.fillStyle = g2;
       c.fillRect(0, 0, W, H);
       let s = 91;
       const r = () => (s = s * 16807 % 2147483647) / 2147483647;
@@ -2941,7 +3181,8 @@
         c.bezierCurveTo(x + a, H * 0.3, x - a, H * 0.7, x + a * 0.6, H);
         c.stroke();
       }
-      if (S2.equip.b === "b1") for (let i = 0; i <= this.cols; i++) {
+      if (ds) motif(c, ds.motif, W, H, ink);
+      if (eq("b") === "b1") for (let i = 0; i <= this.cols; i++) {
         c.fillStyle = "rgba(70,60,10,.16)";
         c.fillRect(this.mx + (i - 0.5) * this.cell, 0, this.dpr * 1.4, H);
       }
@@ -2994,19 +3235,19 @@
       }
     }
     sprite(k) {
-      const key = k + S2.equip.s, h = this.spr.get(key);
+      const sk = eq("s"), ts = setOf(sk), key = k + sk, h = this.spr.get(key);
       if (h) return h;
-      const J = this.set.kind === "janggi", z2 = Math.ceil(this.cell * 1.3), c0 = mk(z2, z2), c = c0.getContext("2d"), m = z2 / 2, pal = STONE[S2.equip.s] ?? STONE.s0;
+      const J = this.set.kind === "janggi", z2 = Math.ceil(this.cell * 1.3), c0 = mk(z2, z2), c = c0.getContext("2d"), m = z2 / 2, pal = ts?.stone ?? STONE[sk] ?? STONE.s0;
       c.shadowColor = "rgba(25,10,0,.5)";
       c.shadowBlur = this.cell * 0.1;
       c.shadowOffsetY = this.cell * 0.07;
       c.shadowOffsetX = this.cell * 0.03;
       if (!J) {
-        const r = this.cell * 0.47, g = c.createRadialGradient(m - r * 0.36, m - r * 0.42, r * 0.05, m, m, r * 1.05);
+        const r = this.cell * 0.47, g2 = c.createRadialGradient(m - r * 0.36, m - r * 0.42, r * 0.05, m, m, r * 1.05);
         const a = k === 1 ? 0 : 2;
-        g.addColorStop(0, pal[a]);
-        g.addColorStop(k === 1 ? 0.75 : 1, pal[a + 1]);
-        c.fillStyle = g;
+        g2.addColorStop(0, pal[a]);
+        g2.addColorStop(k === 1 ? 0.75 : 1, pal[a + 1]);
+        c.fillStyle = g2;
         c.beginPath();
         c.arc(m, m, r, 0, 7);
         c.fill();
@@ -3015,6 +3256,15 @@
         c.beginPath();
         c.ellipse(m - r * 0.32, m - r * 0.42, r * 0.3, r * 0.17, -0.6, 0, 7);
         c.fill();
+        if (ts) {
+          c.strokeStyle = ts.ring;
+          c.globalAlpha = 0.85;
+          c.lineWidth = Math.max(1, r * 0.07);
+          c.beginPath();
+          c.arc(m, m, r * 0.74, 0, 7);
+          c.stroke();
+          c.globalAlpha = 1;
+        }
       } else {
         const ty = k & 7, side = k >> 3, r = this.cell * (ty === 1 ? 0.55 : ty >= 6 ? 0.38 : 0.475), oct = (q, dy = 0) => {
           c.beginPath();
@@ -3028,11 +3278,11 @@
         oct(r, r * 0.07);
         c.fill();
         c.shadowColor = "transparent";
-        const g = c.createLinearGradient(m - r, m - r, m + r, m + r);
-        const body = { s0: ["#fff4d4", "#dfae68"], s1: ["#f0fff6", "#a9cdb9"], s2: ["#fff0ea", "#e0a894"], s3: ["#fff6d8", "#c99f3e"] }[S2.equip.s] ?? ["#fff4d4", "#dfae68"];
-        g.addColorStop(0, body[0]);
-        g.addColorStop(1, body[1]);
-        c.fillStyle = g;
+        const g2 = c.createLinearGradient(m - r, m - r, m + r, m + r);
+        const body = { s0: ["#fff4d4", "#dfae68"], s1: ["#f0fff6", "#a9cdb9"], s2: ["#fff0ea", "#e0a894"], s3: ["#fff6d8", "#c99f3e"] }[sk] ?? ts?.body ?? ["#fff4d4", "#dfae68"];
+        g2.addColorStop(0, body[0]);
+        g2.addColorStop(1, body[1]);
+        c.fillStyle = g2;
         oct(r * 0.96, -r * 0.03);
         c.fill();
         c.strokeStyle = "rgba(110,60,20,.55)";
@@ -3356,7 +3606,7 @@
         gB = ctx.createGain();
         gS = ctx.createGain();
         gV = ctx.createGain();
-        for (const g of [gB, gS, gV]) g.connect(ctx.destination);
+        for (const g2 of [gB, gS, gV]) g2.connect(ctx.destination);
         volume();
         await Promise.all([...raw].map(async ([n2, b]) => {
           try {
@@ -3382,29 +3632,29 @@
   function start() {
     const b = buf.get("theme");
     if (!ctx || !b || bgm) return;
-    const s = ctx.createBufferSource(), g = ctx.createGain();
+    const s = ctx.createBufferSource(), g2 = ctx.createGain();
     s.buffer = b;
     s.loop = true;
-    s.connect(g);
-    g.connect(gB);
-    g.gain.setValueAtTime(1e-4, ctx.currentTime);
-    g.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.9);
+    s.connect(g2);
+    g2.connect(gB);
+    g2.gain.setValueAtTime(1e-4, ctx.currentTime);
+    g2.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.9);
     s.start();
-    bgm = { s, g };
+    bgm = { s, g: g2 };
   }
   function music(on2) {
     want = on2;
     if (on2) return start();
     if (!bgm || !ctx) return;
-    const { s, g } = bgm, t = ctx.currentTime;
+    const { s, g: g2 } = bgm, t = ctx.currentTime;
     bgm = null;
     try {
-      g.gain.cancelScheduledValues(t);
-      g.gain.setValueAtTime(Math.max(1e-4, g.gain.value), t);
-      g.gain.linearRampToValueAtTime(1e-4, t + 0.6);
+      g2.gain.cancelScheduledValues(t);
+      g2.gain.setValueAtTime(Math.max(1e-4, g2.gain.value), t);
+      g2.gain.linearRampToValueAtTime(1e-4, t + 0.6);
       s.stop(t + 0.65);
     } catch {
-      g.disconnect();
+      g2.disconnect();
     }
   }
   var playing = () => !!bgm;
@@ -3502,12 +3752,12 @@
     })();
     return { start: startP, done };
   }
-  function play(n2, rate = 1) {
+  function play(n2, rate2 = 1) {
     const b = buf.get(n2);
     if (!ctx || !b || !S2.cfg.sfx) return;
     const s = ctx.createBufferSource();
     s.buffer = b;
-    s.playbackRate.value = rate;
+    s.playbackRate.value = rate2;
     s.connect(gS);
     s.start();
   }
@@ -3606,7 +3856,7 @@
     if (l) l._d?.();
     else back?.();
   });
-  var head = (title, sub = "") => `<header class="top"><button class="ic" data-a="back" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M20 12H5m6-7-7 7 7 7"/></svg></button><div><h1>${title}</h1>${sub ? `<p>${sub}</p>` : ""}</div><span class="pad"></span></header>`;
+  var head = (title, sub2 = "") => `<header class="top"><button class="ic" data-a="back" aria-label="뒤로"><svg viewBox="0 0 24 24"><path d="M20 12H5m6-7-7 7 7 7"/></svg></button><div><h1>${title}</h1>${sub2 ? `<p>${sub2}</p>` : ""}</div><span class="pad"></span></header>`;
   var when = (t) => {
     const d = new Date(t);
     return `${d.getMonth() + 1}월 ${d.getDate()}일 ${d.getHours()}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -3619,7 +3869,7 @@
     g: { name: "배경", items: [{ id: "g0", name: "산수", cost: 0, note: "안개 낀 강산" }, { id: "g1", name: "노을", cost: 300, note: "붉게 물든 저녁" }, { id: "g2", name: "달밤", cost: 600, note: "푸른 달빛" }, { id: "g3", name: "설경", cost: 900, note: "눈 내린 산길" }] },
     i: { name: "인장", items: [{ id: "i0", name: "棋", cost: 0, note: "바둑 기" }, { id: "i1", name: "義", cost: 200, note: "의로울 의" }, { id: "i2", name: "智", cost: 200, note: "슬기 지" }, { id: "i3", name: "勇", cost: 200, note: "날랠 용" }, { id: "i4", name: "龍", cost: 1200, note: "용 룡" }] }
   };
-  var sealOf = (id) => SHOP.i.items.find((x) => x.id === id)?.name ?? "棋";
+  var sealOf = (id) => setOf(id)?.seal ?? SHOP.i.items.find((x) => x.id === id)?.name ?? "棋";
   var LV = ["하", "중", "상", "최악"];
   var KN = { omok: "오목", janggi: "장기", baduk: "바둑" };
 
@@ -3627,10 +3877,10 @@
   var firstSide = (s) => s.kind === "baduk" && s.handicap ? 2 : 1;
   var sideAt = (s, i) => i & 1 ? 3 - firstSide(s) : firstSide(s);
   var sideName = (k, c) => k === "janggi" ? c === 1 ? "초" : "한" : c === 1 ? "흑" : "백";
-  function cellsOf(g) {
-    if (g.o) return g.o.b.slice();
-    if (g.j) return g.j.b.slice();
-    const b = g.b, n2 = b.n, r = new Uint8Array(n2 * n2);
+  function cellsOf(g2) {
+    if (g2.o) return g2.o.b.slice();
+    if (g2.j) return g2.j.b.slice();
+    const b = g2.b, n2 = b.n, r = new Uint8Array(n2 * n2);
     for (let i = 0; i < n2 * n2; i++) r[i] = b.b.c[b.b.pt(i)];
     return r;
   }
@@ -3653,7 +3903,7 @@
     hush();
     S2.cur = s;
     save();
-    let g = build(s.setup, s.moves), tok = 0, sel = -1, ghost = -1, hints = [], over = !!s.done, thinking = false, paused = false, resign = 0, lastVal = 0, dead2 = null, owner = null, modal = false, tick = performance.now(), flipNow = false;
+    let g2 = build(s.setup, s.moves), tok = 0, sel = -1, ghost = -1, hints = [], over = !!s.done, thinking = false, paused = false, resign = 0, lastVal = 0, dead2 = null, owner = null, modal = false, tick = performance.now(), flipNow = false;
     const k = s.setup.kind, two = s.human === 0, me = s.human || 1, set = s.setup, timed = s.clock.main > 0 || s.clock.byo > 0;
     const names = (c) => two ? `${sideName(k, c)} 편` : c === me ? S2.name : s.rival;
     const src2 = s.src, stage = src2.t === "stage" ? STAGES[src2.realm][src2.no - 1] : null;
@@ -3718,20 +3968,20 @@
       }
     }
     function view() {
-      const c = cellsOf(g), t = g2turn(), v = { cells: c, last: s.moves.at(-1), ghost: confirm() ? ghost : -1, hints, turn: t, owner, dead: dead2 ?? [] };
+      const c = cellsOf(g2), t = g2turn(), v = { cells: c, last: s.moves.at(-1), ghost: confirm() ? ghost : -1, hints, turn: t, owner, dead: dead2 ?? [] };
       if (v.last === PASS) v.last = -1;
-      if (g.j) {
+      if (g2.j) {
         if (sel >= 0) {
           v.sel = sel;
-          v.dest = g.j.legalMoves().filter((m) => from(m) === sel).map(to);
+          v.dest = g2.j.legalMoves().filter((m) => from(m) === sel).map(to);
         }
-        if (g.j.inCheck()) v.check = g.j.king[t];
+        if (g2.j.inCheck()) v.check = g2.j.king[t];
       }
-      if (g.o) {
-        if (v.last >= 0) v.line = g.o.line(v.last);
+      if (g2.o) {
+        if (v.last >= 0) v.line = g2.o.line(v.last);
         if (set.omokRule === "renju" && t === 1 && !over && (two || me === 1)) {
           v.bad = [];
-          for (let p = 0; p < 225; p++) if (!g.o.b[p] && g.o.near[p] && g.o.forbidden(p)) v.bad.push(p);
+          for (let p = 0; p < 225; p++) if (!g2.o.b[p] && g2.o.near[p] && g2.o.forbidden(p)) v.bad.push(p);
         }
       }
       return v;
@@ -3740,7 +3990,7 @@
       const t = g2turn();
       for (const c of [1, 2]) {
         const e = $(`[data-cap="${c}"]`, el);
-        e.textContent = g.b ? ` · 따낸 돌 ${g.b.b.cap[c]}` : g.j ? ` · ${g.j.points(c)}점` : "";
+        e.textContent = g2.b ? ` · 따낸 돌 ${g2.b.b.cap[c]}` : g2.j ? ` · ${g2.j.points(c)}점` : "";
       }
       $("#p1", el).classList.toggle("on", !over && t === me);
       $("#p2", el).classList.toggle("on", !over && t !== me);
@@ -3788,7 +4038,7 @@
       if (ghost !== p) {
         aimed = false;
       }
-      if (!g.o?.b[p] && !(g.b && g.b.b.c[g.b.b.pt(p)])) {
+      if (!g2.o?.b[p] && !(g2.b && g2.b.b.c[g2.b.b.pt(p)])) {
         ghost = p;
         draw();
       }
@@ -3796,11 +4046,11 @@
     let aimed = false;
     bd.onTap = (p) => {
       if (dead2 && two) {
-        const b = g.b.b, q = b.pt(p);
+        const b = g2.b.b, q = b.pt(p);
         if (b.c[q] === 1 || b.c[q] === 2) {
           const l = b.stones(q).map((z2) => b.ix(z2));
           dead2 = dead2.includes(p) ? dead2.filter((z2) => !l.includes(z2)) : [...dead2, ...l];
-          owner = g.b.score(dead2).owner;
+          owner = g2.b.score(dead2).owner;
           draw();
           tally();
         }
@@ -3809,21 +4059,21 @@
       if (over) return;
       if (thinking) return toast(`${s.rival}의 차례입니다.`, 1200);
       if (!myTurn()) return;
-      if (g.j) {
-        const t = g2turn(), q = g.j.b[p];
+      if (g2.j) {
+        const t = g2turn(), q = g2.j.b[p];
         if (q && q >> 3 === t) {
           sel = sel === p ? -1 : p;
-          if (sel >= 0 && !g.j.legalMoves().some((m) => from(m) === sel)) {
-            toast(g.j.inCheck() ? "장군을 먼저 막아야 합니다." : "이 기물은 지금 움직일 수 없습니다.", 1400);
+          if (sel >= 0 && !g2.j.legalMoves().some((m) => from(m) === sel)) {
+            toast(g2.j.inCheck() ? "장군을 먼저 막아야 합니다." : "이 기물은 지금 움직일 수 없습니다.", 1400);
             play("error");
           } else play("select");
           return draw();
         }
         if (sel >= 0) {
           const m = sel * 90 + p;
-          if (g.j.legal(m)) return commit(m);
+          if (g2.j.legal(m)) return commit(m);
           play("error");
-          toast(g.j.inCheck() ? "장군을 먼저 막아야 합니다." : "갈 수 없는 자리입니다.", 1400);
+          toast(g2.j.inCheck() ? "장군을 먼저 막아야 합니다." : "갈 수 없는 자리입니다.", 1400);
           sel = -1;
           draw();
         }
@@ -3846,7 +4096,7 @@
       }
       commit(p);
     };
-    const bad = (m) => g.b ? g.b.why(m) : g.o ? g.o.b[m] ? "이미 돌이 있습니다." : g2turn() === 1 && g.o.forbidden(m) ? `${g.o.forbidden(m)} 금수입니다.` : null : g.j.legal(m) ? null : "둘 수 없는 수입니다.";
+    const bad = (m) => g2.b ? g2.b.why(m) : g2.o ? g2.o.b[m] ? "이미 돌이 있습니다." : g2turn() === 1 && g2.o.forbidden(m) ? `${g2.o.forbidden(m)} 금수입니다.` : null : g2.j.legal(m) ? null : "둘 수 없는 수입니다.";
     function commit(m) {
       const w2 = bad(m);
       if (w2) {
@@ -3859,46 +4109,46 @@
       move(m);
     }
     function move(m) {
-      const t = g2turn(), pre = cellsOf(g), wasFacing = !!g.j?.facing();
+      const t = g2turn(), pre = cellsOf(g2), wasFacing = !!g2.j?.facing();
       spend();
-      const won5 = g.o && m >= 0 && g.o.wins(m, t);
-      g.o?.put(m);
-      g.j?.play(m);
-      g.b?.play(m);
+      const won5 = g2.o && m >= 0 && g2.o.wins(m, t);
+      g2.o?.put(m);
+      g2.j?.play(m);
+      g2.b?.play(m);
       s.moves.push(m);
       ghost = sel = -1;
       aimed = false;
       hints = [];
       if (s.clock.byo && s.left[t - 1] <= 0) s.left[t - 1] = 0;
-      const post = cellsOf(g), gone = [];
+      const post = cellsOf(g2), gone = [];
       if (m !== PASS) {
-        for (let i = 0; i < pre.length; i++) if (pre[i] && pre[i] !== post[i] && !(g.j && i === from(m))) gone.push([i, pre[i]]);
+        for (let i = 0; i < pre.length; i++) if (pre[i] && pre[i] !== post[i] && !(g2.j && i === from(m))) gone.push([i, pre[i]]);
       }
-      play(m === PASS ? "select" : gone.length ? "capture" : g.j ? "wood" : t === 1 ? "stone" : "white", 0.97 + Math.random() * 0.06);
+      play(m === PASS ? "select" : gone.length ? "capture" : g2.j ? "wood" : t === 1 ? "stone" : "white", 0.97 + Math.random() * 0.06);
       draw(m === PASS ? void 0 : { m, gone });
       log();
       save();
       if (m === PASS) say(t, k === "janggi" ? "한 수 쉽니다." : "통과합니다.");
       if (won5) return setTimeout(() => finish(t, "오목 완성"), 650);
-      if (g.o && s.moves.length >= 225) return finish(0, "판이 가득 참");
-      if (g.j) {
-        if (g.j.inCheck()) {
-          if (!g.j.legalMoves().length) {
+      if (g2.o && s.moves.length >= 225) return finish(0, "판이 가득 참");
+      if (g2.j) {
+        if (g2.j.inCheck()) {
+          if (!g2.j.legalMoves().length) {
             play("check");
             return setTimeout(() => finish(t, "외통"), 650);
           }
           play("check");
           say(t, "장군이오!");
         }
-        if (g.j.repeats() >= 3) return finish(0, "같은 모양 3회 반복");
-        if (g.j.passes >= 2 || s.moves.length >= 300) {
-          if (!set.janggiScore) return finish(0, g.j.passes >= 2 ? "서로 한 수 쉼" : "300수 무승부");
-          const a = g.j.points(1), b = g.j.points(2);
+        if (g2.j.repeats() >= 3) return finish(0, "같은 모양 3회 반복");
+        if (g2.j.passes >= 2 || s.moves.length >= 300) {
+          if (!set.janggiScore) return finish(0, g2.j.passes >= 2 ? "서로 한 수 쉼" : "300수 무승부");
+          const a = g2.j.points(1), b = g2.j.points(2);
           return finish(a > b ? 1 : 2, `점수 ${a} 대 ${b}`);
         }
-        if (g.j.facing() && !wasFacing && m !== PASS) return void bik(t);
+        if (g2.j.facing() && !wasFacing && m !== PASS) return void bik(t);
       }
-      if (g.b && g.b.b.passes >= 2) return void count();
+      if (g2.b && g2.b.b.passes >= 2) return void count2();
       next();
     }
     async function bik(t) {
@@ -3919,7 +4169,7 @@
         draw();
       }
       if (!two && t !== me) return void (s.coach ? advise().then(() => brain(t)) : brain(t));
-      if (g.j && !g.j.legalMoves().length) toast("움직일 수 있는 기물이 없습니다. 한 수 쉬어 주세요.");
+      if (g2.j && !g2.j.legalMoves().length) toast("움직일 수 있는 기물이 없습니다. 한 수 쉬어 주세요.");
       ui();
     }
     async function advise() {
@@ -3962,12 +4212,12 @@
         return finish(me, "상대 기권");
       }
       let m = r.move;
-      const ok = g.b ? g.b.legal(m) : g.o ? g.o.legal(m) : g.j.legal(m);
-      if (!ok) m = g.b ? PASS : g.o ? [...Array(225).keys()].find((p) => g.o.legal(p)) : g.j.legalMoves()[0];
+      const ok = g2.b ? g2.b.legal(m) : g2.o ? g2.o.legal(m) : g2.j.legal(m);
+      if (!ok) m = g2.b ? PASS : g2.o ? [...Array(225).keys()].find((p) => g2.o.legal(p)) : g2.j.legalMoves()[0];
       move(m);
     }
     let cs = null;
-    async function count() {
+    async function count2() {
       modal = true;
       paused = true;
       const id = ++tok;
@@ -3975,14 +4225,14 @@
       const d = await dead(set, s.moves.slice());
       if (id !== tok) return;
       dead2 = d;
-      owner = g.b.score(d).owner;
+      owner = g2.b.score(d).owner;
       draw();
       tally();
     }
     function tally() {
-      const r = g.b.score(dead2), b = r.black, w2 = r.white;
+      const r = g2.b.score(dead2), b = r.black, w2 = r.white;
       cs?.close();
-      cs = sheet(`<h2>계가</h2><div class="vs"><p><i class="dot 1"></i>흑<b>${b}</b></p><p><i class="dot 2"></i>백<b>${w2}</b></p></div><p>${b === w2 ? "비겼습니다." : `${b > w2 ? "흑" : "백"}이 ${Math.abs(b - w2)}집 앞섭니다.`} 백의 집에는 덤 ${g.b.komi}집이 들어 있습니다. 흐린 돌은 잡힌 돌로 셌습니다.</p>${two ? "<p>잡힌 돌이 다르면 판에서 돌을 눌러 바꾸세요.</p>" : ""}<div class="row"><button class="sm" data-a="re">이의 있음 · 대국 재개</button><button class="sm red" data-a="ok">계가 동의</button></div>`, {
+      cs = sheet(`<h2>계가</h2><div class="vs"><p><i class="dot 1"></i>흑<b>${b}</b></p><p><i class="dot 2"></i>백<b>${w2}</b></p></div><p>${b === w2 ? "비겼습니다." : `${b > w2 ? "흑" : "백"}이 ${Math.abs(b - w2)}집 앞섭니다.`} 백의 집에는 덤 ${g2.b.komi}집이 들어 있습니다. 흐린 돌은 잡힌 돌로 셌습니다.</p>${two ? "<p>잡힌 돌이 다르면 판에서 돌을 눌러 바꾸세요.</p>" : ""}<div class="row"><button class="sm" data-a="re">이의 있음 · 대국 재개</button><button class="sm red" data-a="ok">계가 동의</button></div>`, {
         re: () => {
           cs.close();
           dead2 = null;
@@ -3990,7 +4240,7 @@
           modal = paused = false;
           tick = performance.now();
           s.moves.splice(-2);
-          g = build(set, s.moves);
+          g2 = build(set, s.moves);
           save();
           draw();
           log();
@@ -4025,7 +4275,7 @@
       sel = ghost = -1;
       hints = [];
       tick = performance.now();
-      g = build(set, s.moves);
+      g2 = build(set, s.moves);
       save();
       draw();
       log();
@@ -4046,12 +4296,12 @@
       save();
       hints = r.cands.map((c2) => c2.move);
       draw();
-      const c = cellsOf(g);
+      const c = cellsOf(g2);
       sheet(`<h2>힌트</h2><ol class="hints">${r.cands.map((q, i) => `<li><b class="h${i}">${"一二三"[i]}</b><div><strong>${notation(set, c, q.move)}</strong><p>${esc(q.reason)}</p></div></li>`).join("")}</ol><div class="row"><button class="sm red" data-a="close">판 보기</button></div>`, {}, { cls: "low" });
     }
     async function pass() {
       if (!myTurn()) return;
-      if (g.j?.inCheck()) {
+      if (g2.j?.inCheck()) {
         play("error");
         return toast("장군 중에는 쉴 수 없습니다.");
       }
@@ -4135,9 +4385,9 @@
       $("#p2", el).classList.remove("think");
       s.done = { win, why, dead: d };
       owner = null;
-      if (g.b && d) {
+      if (g2.b && d) {
         dead2 = d;
-        owner = g.b.score(d).owner;
+        owner = g2.b.score(d).owner;
       }
       settle(s);
       draw();
@@ -4156,9 +4406,9 @@
       return;
     }
     if (!s.moves.length && stage) setTimeout(() => say(opp, "먼저 한 수 배우겠소."), 500);
-    if (g.b && g.b.b.passes >= 2) void count();
-    else if (g.o && s.moves.length && g.o.line(s.moves.at(-1))) finish(sideAt(set, s.moves.length - 1), "오목 완성");
-    else if (g.j && g.j.inCheck() && !g.j.legalMoves().length) finish(3 - g2turn(), "외통");
+    if (g2.b && g2.b.b.passes >= 2) void count2();
+    else if (g2.o && s.moves.length && g2.o.line(s.moves.at(-1))) finish(sideAt(set, s.moves.length - 1), "오목 완성");
+    else if (g2.j && g2.j.inCheck() && !g2.j.legalMoves().length) finish(3 - g2turn(), "외통");
     else next();
   }
   var toRec = (s, win, why) => ({ id: s.id, at: Date.now(), title: s.src.t === "stage" ? `${REALMS[s.src.realm].name} ${s.src.no}탄 ${STAGES[s.src.realm][s.src.no - 1].title}` : s.src.t === "practice" ? s.src.title : `자유 대국 · ${KN[s.setup.kind]}`, setup: s.setup, moves: s.moves.slice(), human: s.human, rival: s.human ? s.rival : "2인 대국", level: s.level, win, why, undo: s.undo, hint: s.hint, stage: s.src.t === "stage" ? `${s.src.slot}:${s.setup.kind}:${s.src.realm}:${s.src.no}` : void 0 });
@@ -4176,11 +4426,15 @@
       while (i > 20 && (S2.recs[i].fav || S2.recs[i].stage?.endsWith(":40"))) i--;
       S2.recs.splice(i, 1);
     }
+    if (won) {
+      const q = s.src;
+      s.gain = q.t === "stage" ? prize(s.skill ?? LEVEL_SKILL[s.level], q.no, !S2.slots[q.slot]?.tracks[k].prog[q.realm][q.no]) : prac ? LESSON : COIN[s.level];
+      S2.coins += s.gain;
+    }
     if (s.human && !prac) {
       S2.stat[k][s.level][won ? 0 : d.win ? 2 : 1]++;
       if (won) {
         S2.xp[k] += XP[s.level];
-        S2.coins += COIN[s.level];
         s.rewarded = true;
       }
     }
@@ -4220,13 +4474,14 @@
   nav.mode = () => mode();
   nav.title = () => {
     if (fresher()) return;
-    const live = S2.cur && !S2.cur.done;
+    const live = S2.cur && !S2.cur.done, away = S2.city ? Date.now() - S2.city.at : 0, got2 = collect();
+    if (got2 && away > 6e5) setTimeout(() => toast(`${S2.city.name}에서 엽전 ${got2.toLocaleString()}개가 들어왔습니다.`, 3200), 700);
     screen(
       "art",
       `<div class="blur t"></div><div class="pic" style="--i:url(img/title.webp)"><h1 class="vh">풍운록</h1>${petals()}<div class="mist"></div>
   <button class="hot" style="left:15.2%;top:55.4%;right:15.2%;bottom:34.4%" data-a="start" aria-label="게임시작"></button><button class="hot" style="left:16.4%;top:66.6%;right:16.4%;bottom:25%" data-a="load" aria-label="불러오기"></button><button class="hot" style="left:16.4%;top:75.9%;right:16.4%;bottom:15.2%" data-a="set" aria-label="설정"></button>
-  <nav class="sub"><button data-a="rec">기보</button><button data-a="me">내 정보</button><button data-a="shop">꾸미기</button></nav>${live ? `<button class="ribbon" data-a="go">이어하기 · ${esc(curName(S2.cur))}</button>` : ""}</div>`,
-      { start: mode, load: () => slots(true), set: () => nav.settings(nav.title), rec: records, me: profile, shop, go: () => openGame(S2.cur), touch: (_, b) => {
+  <nav class="sub"><button data-a="rec">기보</button><button data-a="me">내 정보</button><button data-a="shop">상점</button><button data-a="items">아이템</button><button data-a="city">도성</button></nav>${live ? `<button class="ribbon" data-a="go">이어하기 · ${esc(curName(S2.cur))}</button>` : ""}</div>`,
+      { start: mode, load: () => slots(true), set: () => nav.settings(nav.title), rec: records, me: profile, shop: () => nav.shop(), items: nav.items, city: nav.city, go: () => openGame(S2.cur), touch: (_, b) => {
         met = true;
         b.remove();
       } }
@@ -4244,7 +4499,7 @@
   function mode() {
     music(false);
     screen("art", `<div class="blur m"></div><div class="pic" style="--i:url(img/mode.webp)"><h1 class="vh">모드 선택</h1>${petals()}<button class="hot" style="left:1%;top:1%;right:84%;bottom:93%" data-a="back" aria-label="뒤로"></button>
-  <button class="hot card" style="left:5.3%;top:24.5%;right:5.3%;bottom:50.4%" data-a="story" aria-label="시나리오 모드"></button><button class="hot card" style="left:5.3%;top:51.4%;right:5.3%;bottom:21.4%" data-a="free" aria-label="자유대전 모드"></button><button class="lcard" data-a="learn"><span>한수배우기 모드</span></button></div>`, { back: nav.title, story: () => slots(false), free, learn: () => nav.learn() }, { back: nav.title });
+  <button class="hot card" style="left:5.3%;top:24.5%;right:5.3%;bottom:50.4%" data-a="story" aria-label="시나리오 모드"></button><button class="hot card" style="left:5.3%;top:51.4%;right:5.3%;bottom:21.4%" data-a="free" aria-label="자유대전 모드"></button><button class="lcard" data-a="learn"><span>한수배우기 모드</span></button></div>`, { back: nav.title, story: () => slots(false), free: free2, learn: () => nav.learn() }, { back: nav.title });
   }
   nav.home = (s) => {
     if (s.coach) nav.learn(s.setup.kind);
@@ -4287,10 +4542,10 @@
   function kinds(i) {
     const s = S2.slots[i];
     const note = { baduk: "영토를 두고 겨룬다. 9줄에서 시작해 마지막은 19줄", omok: "다섯을 먼저 잇는다. 한 판이 짧고 빠르다", janggi: "진형을 펼쳐 궁을 잡는다. 상차림을 직접 고른다" };
-    const art = { baduk: '<i class="st b"></i><i class="st w"></i><i class="st b"></i>', omok: '<i class="st b"></i><i class="st b"></i><i class="st b"></i>', janggi: '<i class="jg c">楚</i><i class="jg h">漢</i>' };
+    const art2 = { baduk: '<i class="st b"></i><i class="st w"></i><i class="st b"></i>', omok: '<i class="st b"></i><i class="st b"></i><i class="st b"></i>', janggi: '<i class="jg c">楚</i><i class="jg h">漢</i>' };
     screen("page", `${head("종목 선택", `여정 ${"一二三"[i]} · 고른 종목으로 120탄을 둡니다`)}<main>${KS.map((k) => {
       const n2 = doneOf(s.tracks[k]);
-      return `<button class="kind" data-a="go:${k}"><span class="art ${k}">${art[k]}</span><div><h2>${KN[k]}${s.kind === k ? "<small>최근</small>" : ""}</h2><p>${note[k]}</p><span class="meter"><i style="width:${n2 / 1.2}%"></i></span><small>${n2}/120탄 · 별 ${starOf(s.tracks[k])}</small></div></button>`;
+      return `<button class="kind" data-a="go:${k}"><span class="art ${k}">${art2[k]}</span><div><h2>${KN[k]}${s.kind === k ? "<small>최근</small>" : ""}</h2><p>${note[k]}</p><span class="meter"><i style="width:${n2 / 1.2}%"></i></span><small>${n2}/120탄 · 별 ${starOf(s.tracks[k])}</small></div></button>`;
     }).join("")}<p class="note">종목마다 진도를 따로 저장합니다. 언제든 돌아와 다른 종목으로 둘 수 있습니다.</p></main>`, { back: () => slots(false), go: (k) => {
       s.kind = k;
       save();
@@ -4326,7 +4581,7 @@
         paint();
         focus(act * 10 + 1);
       },
-      go: (n2) => pick2(+n2)
+      go: (n2) => pick3(+n2)
     }, { leave: () => {
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -4379,7 +4634,7 @@
         return `<button data-n="${b.no}" data-a="go:${b.no}" class="${d ? "done" : lock ? "lock" : "cur"}"><b>${b.no}</b><span>${b.title}<small>${lock ? "잠김" : b.rival + (k === "baduk" ? ` · ${b.size}줄` : "")}</small></span></button>`;
       }).join("");
     }
-    function pick2(n2) {
+    function pick3(n2) {
       if (n2 > open) {
         play("error");
         return toast(`${n2 - 1}탄에서 이기면 열립니다.`);
@@ -4431,6 +4686,7 @@
     const body = () => `<div class="vsb">${flag(st.rival, "lg")}<div><small>${REALMS[r].name} ${n2}탄</small><h2>${st.title}</h2><p>상대 ${st.rival}</p></div></div>
   <p class="intro">${st.intro}</p><blockquote>“${st.line}”</blockquote>
   <dl><dt>종목</dt><dd>${KN[st.game]} · ${ruleText(set())}</dd><dt>내 차례</dt><dd>${sideName(st.game, human)} (${human === 1 ? "먼저" : "나중에"} 둠)</dd>${d ? `<dt>최고 기록</dt><dd>${stars(d.stars)}</dd>` : ""}</dl>
+  <p class="gain">이기면 엽전 <b>${prize(mode2 < 0 ? stageSkill(n2) : fixedSkill(mode2, n2), n2, !d).toLocaleString()}</b>${d ? "" : " (처음 깨는 탄은 두 배)"}</p>
   ${st.game === "janggi" ? `<h3>내 상차림</h3>${seg("fm", FORMATIONS.map((f, j) => [String(j), `${f}<small>${FORMATION_KO[j]}</small>`]), String(form))}` : ""}
   <p class="goal">★ 승리&emsp;★ 무르기 없이&emsp;★ 힌트 없이</p><div class="row">${mine ? `<button class="sm" data-a="cont">두던 판 잇기</button>` : ""}<button class="sm" data-a="help">규칙 보기</button></div>${btn("start", "출전", "red")}`;
     const q = sheet(body(), {
@@ -4531,7 +4787,7 @@
     const head2 = d.win === 0 ? "무승부" : two ? `${sideName(k, d.win)} 승` : won ? "승리" : "패배";
     const q = sheet(`<div class="mark ${d.win === 0 ? "dr" : won || two ? "w" : "l"}"><span>${d.win === 0 ? "和" : won || two ? "勝" : "敗"}</span></div><h2>${head2}</h2><p class="why">${esc(d.why)} · ${s.moves.length}수</p>
   ${st ? won ? `<p class="stars xl">${"★".repeat(sn)}<i>${"★".repeat(3 - sn)}</i></p><p class="intro">승리 후 ${st.outro}</p>` : d.win === 0 ? '<p class="intro">승부를 가리지 못했습니다. 다시 두어 승리하면 다음 탄이 열립니다.</p>' : "<blockquote>“군을 물리고 승부처를 다시 살펴보시지요.”</blockquote>" : ""}
-  ${s.rewarded ? `<p class="gain">경험치 <b>+${XP[s.level]}</b>&emsp;엽전 <b>+${COIN[s.level]}</b></p><p class="rk">${KN[k]} ${rl.name}<span class="meter"><i style="width:${rl.pct}%"></i></span></p>` : ""}
+  ${s.gain ? `<p class="gain">${s.rewarded ? `경험치 <b>+${XP[s.level]}</b>&emsp;` : ""}엽전 <b>+${s.gain.toLocaleString()}</b></p>` : ""}${s.rewarded ? `<p class="rk">${KN[k]} ${rl.name}<span class="meter"><i style="width:${rl.pct}%"></i></span></p>` : ""}
   ${m && m.total > 1 ? `<p class="gain">${two ? "갑 대 을" : "나 대 상대"} <b>${m.win[0]} : ${m.win[1]}</b>${more ? "" : ` · ${two ? (m.win[0] > m.win[1] ? "갑" : "을") + "의 승리" : m.win[0] > m.win[1] ? "다전제 승리" : "다전제 패배"}`}</p>` : ""}
   ${st && won ? btn("next", src2.t === "stage" && src2.no === 40 ? "마지막 이야기" : "다음 길로", "red") : more ? btn("match", "다음 판", "red") : loss ? btn("turn", "승부처 복습", "red") : btn("again", "다시 두기", "red")}
   <div class="row">${won || two || d.win === 0 ? '<button class="sm" data-a="rev">복기</button>' : ""}${st && won || loss || more ? `<button class="sm" data-a="again">${loss ? "재도전" : "다시 두기"}</button>` : ""}<button class="sm" data-a="home">${st ? "지도로" : "나가기"}</button></div>`, {
@@ -4589,22 +4845,22 @@
     void narrate(`${r}-end`, q.end).done.then(() => music(false));
   }
   var cfg = { kind: "baduk", size: 9, rule: "exact", scoring: "area", komi: 7.5, hc: 0, two: false, level: 0, rival: "제갈량", total: 1, side: 0, main: 0, byo: 0, help: true, cho: 0, han: 0, pts: false };
-  function free() {
+  function free2() {
     const F = cfg;
     const yn = (a, v, y, n2) => seg(a, [["0", n2], ["1", y]], v ? "1" : "0");
-    const num = (a, l, f, v) => seg(a, l.map((x) => [String(x), f(x)]), String(v));
+    const num3 = (a, l, f, v) => seg(a, l.map((x) => [String(x), f(x)]), String(v));
     const html = () => {
       const b = F.kind === "baduk" || F.kind === "mix", o = F.kind === "omok" || F.kind === "mix", j = F.kind === "janggi" || F.kind === "mix";
       return `
   <h3>종목</h3>${seg("kind", [["baduk", "바둑"], ["omok", "오목"], ["janggi", "장기"], ["mix", "혼합 3판"]], F.kind)}
   <h3>상대</h3>${yn("two", F.two, "한 기기 2인", "컴퓨터")}
   ${F.two ? "" : `<div class="gens">${FREE_RIVALS.map((n2) => `<button data-a="rival:${n2}" aria-pressed="${n2 === F.rival}">${flag(n2)}<span>${n2}</span></button>`).join("")}</div><p class="note">${F.rival}: ${STYLE_TEXT[styleOf(F.rival)]}</p><h3>난이도</h3>${seg("level", LV.map((l, i) => [String(i), l]), String(F.level))}`}
-  ${b ? `<h3>바둑판</h3>${num("size", [9, 13, 19], (n2) => n2 + "줄", F.size)}<h3>계가</h3>${seg("scoring", [["area", "중국식"], ["territory", "한국식"]], F.scoring)}<h3>접바둑</h3>${num("hc", [0, 2, 3, 4, 5, 6, 7, 8, 9], (n2) => n2 ? n2 + "점" : "맞바둑", F.hc)}${F.hc ? '<p class="note">접바둑은 백이 먼저 두고 덤은 0.5집입니다.</p>' : `<h3>덤</h3>${num("komi", [0.5, 5.5, 6.5, 7.5], (n2) => n2 + "집", F.komi)}`}` : ""}
+  ${b ? `<h3>바둑판</h3>${num3("size", [9, 13, 19], (n2) => n2 + "줄", F.size)}<h3>계가</h3>${seg("scoring", [["area", "중국식"], ["territory", "한국식"]], F.scoring)}<h3>접바둑</h3>${num3("hc", [0, 2, 3, 4, 5, 6, 7, 8, 9], (n2) => n2 ? n2 + "점" : "맞바둑", F.hc)}${F.hc ? '<p class="note">접바둑은 백이 먼저 두고 덤은 0.5집입니다.</p>' : `<h3>덤</h3>${num3("komi", [0.5, 5.5, 6.5, 7.5], (n2) => n2 + "집", F.komi)}`}` : ""}
   ${o ? `<h3>오목 규칙</h3>${seg("rule", [["exact", "정확히 5목"], ["free", "5목 이상"], ["renju", "렌주 금수"]], F.rule)}` : ""}
   ${j ? `<h3>초 상차림</h3>${seg("cho", FORMATION_KO.map((f, i) => [String(i), f]), String(F.cho))}<h3>한 상차림</h3>${seg("han", FORMATION_KO.map((f, i) => [String(i), f]), String(F.han))}<h3>장기 점수제</h3>${yn("pts", F.pts, "점수로 가림", "사용 안 함")}` : ""}
   ${F.kind === "mix" ? '<p class="note">오목, 장기, 바둑 순으로 두며 먼저 2승하면 이깁니다.</p>' : `<h3>판수</h3>${seg("total", [["1", "단판"], ["3", "3판 2승"], ["5", "5판 3승"]], String(F.total))}`}
   ${F.two ? "" : `<h3>첫 판 선후공</h3>${seg("side", [["1", "내가 먼저"], ["2", "상대 먼저"], ["0", "무작위"]], String(F.side))}`}
-  <h3>제한 시간</h3>${num("main", [0, 5, 10, 30, 60], (n2) => n2 ? n2 + "분" : "무제한", F.main)}${F.main ? `<h3>초읽기 <small>3회</small></h3>${num("byo", [0, 10, 20, 30, 60], (n2) => n2 ? n2 + "초" : "없음", F.byo)}` : ""}
+  <h3>제한 시간</h3>${num3("main", [0, 5, 10, 30, 60], (n2) => n2 ? n2 + "분" : "무제한", F.main)}${F.main ? `<h3>초읽기 <small>3회</small></h3>${num3("byo", [0, 10, 20, 30, 60], (n2) => n2 ? n2 + "초" : "없음", F.byo)}` : ""}
   <h3>무르기·힌트</h3>${yn("help", F.help, "허용", "사용 안 함")}`;
     };
     const el = screen("page free", `${head("자유대전", "모든 종목과 난이도가 열려 있습니다")}<main class="opts">${html()}</main><footer class="go"><button class="sm" data-a="help">규칙 보기</button>${btn("start", "대국 시작", "red")}</footer>`, {
@@ -4612,9 +4868,9 @@
       help: () => rules(F.kind === "mix" ? "baduk" : F.kind),
       ...Object.fromEntries(["kind", "two", "rival", "level", "size", "scoring", "hc", "komi", "rule", "cho", "han", "pts", "total", "side", "main", "byo", "help"].map((n2) => [n2 === "help" ? "helpx" : n2, (v) => {
         F[n2] = typeof F[n2] === "boolean" ? v === "1" : typeof F[n2] === "number" ? +v : v;
-        const g = $(".gens", el)?.scrollLeft;
+        const g2 = $(".gens", el)?.scrollLeft;
         $("main", el).innerHTML = html().replace(/data-a="help:/g, 'data-a="helpx:');
-        if (g) $(".gens", el).scrollLeft = g;
+        if (g2) $(".gens", el).scrollLeft = g2;
       }])),
       start: async () => {
         if (S2.cur && !S2.cur.done && S2.cur.moves.length > 2 && !await ask2("두던 판이 있습니다", `${curName(S2.cur)}을 그만두고 새 판을 시작할까요?`, "새로 시작", "돌아가기")) return;
@@ -4688,14 +4944,14 @@
     bd.flip = k === "janggi" && r.human === 2;
     const states = [], notes = [];
     {
-      const g = build(r.setup, []);
-      states.push(cellsOf(g));
+      const g2 = build(r.setup, []);
+      states.push(cellsOf(g2));
       for (const m of r.moves) {
         notes.push(notation(r.setup, states.at(-1), m));
-        g.o?.put(m);
-        g.j?.play(m);
-        g.b?.play(m);
-        states.push(cellsOf(g));
+        g2.o?.put(m);
+        g2.j?.play(m);
+        g2.b?.play(m);
+        states.push(cellsOf(g2));
       }
     }
     $(".log ol", el).innerHTML = notes.map((n2, j) => `<li><button data-a="to:${j + 1}"><i class="dot ${k === "janggi" ? "j" : ""}${sideAt(r.setup, j)}"></i>${n2}</button></li>`).join("");
@@ -4786,55 +5042,6 @@
       toast("이름을 저장했습니다.", 1200);
     };
   }
-  var tab = "b";
-  function shop() {
-    const el = screen("page shop", `${head("꾸미기", `엽전 <b>${S2.coins.toLocaleString()}</b>`)}<nav class="tabs">${Object.entries(SHOP).map(([k, v]) => `<button data-a="tab:${k}" aria-pressed="${k === tab}">${v.name}</button>`).join("")}</nav><main><div class="pv"></div><div class="goods">${SHOP[tab].items.map((x) => {
-      const own = S2.owned.includes(x.id) || x.stars && starSum() >= x.stars, on2 = S2.equip[tab] === x.id;
-      return `<button data-a="it:${x.id}" aria-pressed="${on2}"><b>${x.name}</b><small>${x.note}</small><em>${on2 ? "사용 중" : own ? "사용하기" : x.stars ? `별 ${starSum()}/${x.stars}` : `엽전 ${x.cost.toLocaleString()}`}</em></button>`;
-    }).join("")}</div></main>`, {
-      back: nav.title,
-      tab: (k) => {
-        tab = k;
-        shop();
-      },
-      it: async (id) => {
-        const x = SHOP[tab].items.find((z2) => z2.id === id);
-        if (x.stars) {
-          if (starSum() < x.stars) {
-            play("error");
-            return toast(`별 ${x.stars}개를 모으면 열립니다.`);
-          }
-        } else if (!S2.owned.includes(id)) {
-          if (S2.coins < x.cost) {
-            play("error");
-            return toast(`엽전이 ${(x.cost - S2.coins).toLocaleString()}개 모자랍니다.`);
-          }
-          if (!await ask2(`${x.name} 구입`, `엽전 ${x.cost.toLocaleString()}개를 씁니다.`, "구입", "취소")) return;
-          S2.coins -= x.cost;
-          S2.owned.push(id);
-          play("unlock");
-        }
-        S2.equip[tab] = id;
-        save();
-        shop();
-      }
-    }, { back: nav.title, leave: () => bd?.destroy() });
-    const pv = $(".pv", el);
-    let bd = null;
-    if (tab === "b" || tab === "s") {
-      const d = document.createElement("div");
-      d.className = "host";
-      pv.append(d);
-      const st = defaultSetup("baduk", 9);
-      bd = new BoardView(d, st);
-      const c = new Uint8Array(81);
-      [[20, 1], [24, 2], [40, 1], [56, 2], [60, 1], [30, 2], [31, 1], [39, 2], [49, 2], [48, 1]].forEach(([p, v]) => {
-        c[p] = v;
-      });
-      bd.show({ cells: c, last: 48, turn: 1 });
-    } else if (tab === "g") pv.innerHTML = `<div class="scene ${S2.equip.g}"><div class="bgm"></div></div>`;
-    else pv.innerHTML = `<span class="seal xxl">${sealOf(S2.equip.i)}</span>`;
-  }
   var saver = { dl: null, cloud: "" };
   var setSaver = (x) => {
     Object.assign(saver, x);
@@ -4846,7 +5053,7 @@
   <h3>착수 확인</h3>${seg("confirm", [["auto", "자동"], ["on", "항상"], ["off", "안 함"]], c.confirm)}<p class="note">자동이면 휴대폰의 13·19줄 바둑과 오목에서 두 번 눌러 둡니다.</p>
   <h3>판 좌표</h3>${seg("coord", [["1", "표시"], ["0", "숨김"]], c.coord ? "1" : "0")}<h3>장기 글자</h3>${seg("hangul", [["0", "한자"], ["1", "한글"]], c.hangul ? "1" : "0")}
   <h3>저장 관리</h3><p class="note">저장은 한 수마다 자동으로 됩니다.${saver.cloud ? " " + saver.cloud : ""}</p><div class="row"><button class="sm" data-a="exp">저장 파일 내보내기</button><button class="sm" data-a="imp">저장 파일 복원</button></div><input type="file" id="fl" accept=".json,application/json" hidden><div class="row"><button class="sm" data-a="reset">처음 상태로</button></div>
-  <p class="note">풍운록 10.5 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
+  <p class="note">풍운록 10.6 · 삼국지연의를 바탕으로 사건을 압축한 가상 대국극이며 대사와 결과는 창작입니다.</p></main>`, {
       back: back2,
       fx: (v) => up2("fx", v),
       confirm: (v) => up2("confirm", v),
@@ -4870,7 +5077,7 @@
       },
       imp: () => $("#fl", el).click(),
       reset: async () => {
-        if (await ask2("처음 상태로 되돌릴까요?", "여정, 기보, 엽전, 전적이 모두 사라지며 되돌릴 수 없습니다. 먼저 저장 파일을 내보내는 것이 좋습니다.", "모두 지우기", "취소")) {
+        if (await ask2("처음 상태로 되돌릴까요?", "여정, 기보, 엽전, 도성, 전적이 모두 사라지며 되돌릴 수 없습니다. 먼저 저장 파일을 내보내는 것이 좋습니다.", "모두 지우기", "취소")) {
           const f = fresh();
           f.cfg = c;
           replace(f);
@@ -5390,33 +5597,33 @@
   var TEACHER = "수경선생";
 
   // src/ui/solve.ts
-  function mates(g, n2) {
-    return g.legalMoves().filter((m) => {
-      g.make(m);
-      const ok = g.inCheck() && lost(g, n2 - 1);
-      g.unmake();
+  function mates(g2, n2) {
+    return g2.legalMoves().filter((m) => {
+      g2.make(m);
+      const ok = g2.inCheck() && lost(g2, n2 - 1);
+      g2.unmake();
       return ok;
     });
   }
-  function lost(g, n2) {
-    const l = g.legalMoves();
+  function lost(g2, n2) {
+    const l = g2.legalMoves();
     if (!l.length) return true;
     if (n2 < 1) return false;
     for (const m of l) {
-      g.make(m);
-      const ok = mates(g, n2).length > 0;
-      g.unmake();
+      g2.make(m);
+      const ok = mates(g2, n2).length > 0;
+      g2.unmake();
       if (!ok) return false;
     }
     return true;
   }
-  function stall(g, n2) {
-    const l = g.legalMoves();
+  function stall(g2, n2) {
+    const l = g2.legalMoves();
     for (let k = 0; k < n2; k++) {
       const r = l.filter((m) => {
-        g.make(m);
-        const ok = mates(g, k).length > 0;
-        g.unmake();
+        g2.make(m);
+        const ok = mates(g2, k).length > 0;
+        g2.unmake();
         return !ok;
       });
       if (!r.length) break;
@@ -5424,72 +5631,72 @@
     }
     return l[0];
   }
-  function fourWins(g, p, depth = 8) {
-    const c = g.turn, o = 3 - c;
-    if (g.b[p]) return { win: false, block: -1 };
-    if (g.wins(p)) return { win: true, block: -1 };
-    if (g.cls[c][p] < 3) return { win: false, block: -1 };
-    g.put(p);
-    const ai2 = new OmokAI(g);
+  function fourWins(g2, p, depth = 8) {
+    const c = g2.turn, o = 3 - c;
+    if (g2.b[p]) return { win: false, block: -1 };
+    if (g2.wins(p)) return { win: true, block: -1 };
+    if (g2.cls[c][p] < 3) return { win: false, block: -1 };
+    g2.put(p);
+    const ai2 = new OmokAI(g2);
     ai2.end = 1e15;
     let win = false, block = -1;
-    if (!g.cnt[o][6]) {
+    if (!g2.cnt[o][6]) {
       const l = [];
-      for (let q = 0; q < 225; q++) if (g.cls[c][q] === 6) l.push(q);
+      for (let q = 0; q < 225; q++) if (g2.cls[c][q] === 6) l.push(q);
       block = l[0] ?? -1;
       if (l.length > 1) win = true;
       else if (l.length) {
-        g.put(l[0]);
+        g2.put(l[0]);
         win = ai2.vcf(depth) >= 0;
-        g.take();
+        g2.take();
       }
     }
-    g.take();
+    g2.take();
     return { win, block };
   }
 
   // src/ui/teach.ts
   function parseJ(t) {
-    const g = new Janggi(0, 0);
-    if (t === "INIT") return g;
-    const put = g.set.bind(g);
+    const g2 = new Janggi(0, 0);
+    if (t === "INIT") return g2;
+    const put = g2.set.bind(g2);
     for (let i = 0; i < 90; i++) put(i, 0);
     const K = "·궁차포마상사졸";
     const [a, b] = t.split("|");
     for (const [side, l] of [[1, a], [2, b]]) for (const w2 of l.trim().split(/\s+/)) {
       const ty = w2[0] === "병" ? JOL : K.indexOf(w2[0]), s = +w2[1] * 9 + +w2[2];
-      if (ty < 1 || !(s >= 0 && s < 90) || g.b[s]) return null;
+      if (ty < 1 || !(s >= 0 && s < 90) || g2.b[s]) return null;
       put(s, side * 8 + ty);
     }
-    g.turn = 1;
-    g.seen = [];
-    return g;
+    g2.turn = 1;
+    g2.seen = [];
+    return g2;
   }
-  function goalOK(g, m, goal) {
-    const [k, v, o] = goal.split(":"), sq = v ? +v[0] * 9 + +v[1] : -1, p = g.b[from(m)] & 7, t = to(m), wasCap = g.b[t];
+  function goalOK(g2, m, goal) {
+    const [k, v, o] = goal.split(":"), sq = v ? +v[0] * 9 + +v[1] : -1, p = g2.b[from(m)] & 7, t = to(m), wasCap = g2.b[t];
     if (k === "cap") return t === sq && (!o || from(m) === +o[0] * 9 + +o[1]);
     if (k === "put") return t === sq && from(m) === +o[0] * 9 + +o[1];
     if (k === "win") {
-      g.make(m);
-      const r2 = g.inCheck() && lost(g, +v - 1);
-      g.unmake();
+      g2.make(m);
+      const r2 = g2.inCheck() && lost(g2, +v - 1);
+      g2.unmake();
       return r2;
     }
     if (k === "ma") return p === MA;
     if (k === "open") return p === JOL && (from(m) % 9 === 0 || from(m) % 9 === 8) && Math.abs(t - from(m)) === 1;
     if (k === "block") return p !== 1 && !wasCap;
     if (k === "king") return p === 1;
-    g.make(m);
-    const chk = g.inCheck();
+    g2.make(m);
+    const chk = g2.inCheck();
     let r = false;
-    if (k === "check") r = chk && !g.attacked(t, 2);
-    else if (k === "mate") r = chk && !g.legalMoves().length;
+    if (k === "check") r = chk && !g2.attacked(t, 2);
+    else if (k === "mate") r = chk && !g2.legalMoves().length;
     else if (k === "fork" && chk) {
-      g.turn = 1;
-      r = g.legalMoves().some((x) => from(x) === t && (g.b[to(x)] & 7) === CHA);
-      g.turn = 2;
+      g2.turn = 1;
+      r = g2.legalMoves().some((x) => from(x) === t && (g2.b[to(x)] & 7) === CHA);
+      g2.turn = 2;
     }
-    g.unmake();
+    g2.unmake();
     return r;
   }
 
@@ -5545,7 +5752,7 @@
       ans: () => {
         if (busy2 || solved) return;
         show = true;
-        if (J && st.goal.startsWith("win")) sel = from(g.legalMoves().find((m) => goalOK(g, m, goal())));
+        if (J && st.goal.startsWith("win")) sel = from(g2.legalMoves().find((m) => goalOK(g2, m, goal())));
         draw();
         fb(J ? "붉게 표시한 자리로 움직여 보세요." : "붉은 원이 정답 자리입니다. 그곳에 두어 보세요.");
       },
@@ -5573,7 +5780,7 @@
     const O = k === "omok";
     let grid = new Uint8Array(n2 * n2), left = 0;
     const goal = () => st.goal.startsWith("win") ? `win:${left}` : st.goal;
-    let b, g, aims = [], lastM = -1, tour = [], bad = [];
+    let b, g2, aims = [], lastM = -1, tour = [], bad = [];
     const marks = [], rings = [], stars2 = [];
     d.forEach((row, y) => [...row].forEach((c, x) => {
       const p = y * n2 + x;
@@ -5596,7 +5803,7 @@
         }));
       }
       if (J) {
-        g = parseJ(st.d);
+        g2 = parseJ(st.d);
         tour = st.goal?.startsWith("tour:") ? st.goal.slice(5).split(",").map((v) => +v[0] * 9 + +v[1]) : [];
       } else if (!O) {
         b = new Board(n2);
@@ -5612,7 +5819,7 @@
       draw();
     }
     const cells = () => {
-      if (J) return g.b.slice();
+      if (J) return g2.b.slice();
       if (O) return grid.slice();
       const c = new Uint8Array(n2 * n2);
       for (let i = 0; i < n2 * n2; i++) c[i] = b.c[b.pt(i)];
@@ -5640,13 +5847,13 @@
         v.last = lastM;
         if (sel >= 0) {
           v.sel = sel;
-          v.dest = g.legalMoves().filter((m) => from(m) === sel).map(to);
+          v.dest = g2.legalMoves().filter((m) => from(m) === sel).map(to);
         }
-        v.aims = tour.length ? tour : show && !solved ? [...new Set(g.legalMoves().filter((m) => goalOK(g, m, goal())).map(to))] : [];
+        v.aims = tour.length ? tour : show && !solved ? [...new Set(g2.legalMoves().filter((m) => goalOK(g2, m, goal())).map(to))] : [];
         if (st.goal?.startsWith("cap") && !solved) v.aims = [...v.aims, +st.goal[4] * 9 + +st.goal[5]];
-        const t = g.turn;
-        for (const c of [1, 2]) if (g.king[c] && g.inCheck(c)) v.check = g.king[c];
-        g.turn = t;
+        const t = g2.turn;
+        for (const c of [1, 2]) if (g2.king[c] && g2.inCheck(c)) v.check = g2.king[c];
+        g2.turn = t;
       } else {
         v.aims = show && !solved ? goods() : aims;
         if (st.own) {
@@ -5745,7 +5952,7 @@
         tm = window.setTimeout(run, q.length ? 800 : 380);
         return;
       }
-      const c = g.b[p];
+      const c = g2.b[p];
       if (c && c >> 3 === 1) {
         sel = sel === p ? -1 : p;
         play("select");
@@ -5753,35 +5960,35 @@
       }
       if (sel < 0) return;
       const m = sel * 90 + p;
-      if (!g.legal(m)) {
+      if (!g2.legal(m)) {
         play("error");
         sel = -1;
         fb("그 기물은 그리로 갈 수 없습니다. 붉은 점이 갈 수 있는 곳입니다.", "hm");
         return draw();
       }
-      const isT = tour.length > 0, ok = isT || goalOK(g, m, goal());
+      const isT = tour.length > 0, ok = isT || goalOK(g2, m, goal());
       if (!ok) {
         sel = -1;
         wrong();
         return draw();
       }
-      const gone = g.b[p] ? [[p, g.b[p]]] : [];
-      g.make(m);
-      g.turn = isT ? 1 : 2;
+      const gone = g2.b[p] ? [[p, g2.b[p]]] : [];
+      g2.make(m);
+      g2.turn = isT ? 1 : 2;
       lastM = m;
       sel = -1;
       tour = tour.filter((x) => x !== p);
       play(gone.length ? "capture" : "wood");
       show = false;
       draw({ m, gone });
-      if (left && g.legalMoves().length) {
+      if (left && g2.legalMoves().length) {
         busy2 = true;
         play("check");
         left--;
         tm = window.setTimeout(() => {
           if (!alive) return;
-          const r = stall(g, left), x = g.b[to(r)], lost2 = x ? [[to(r), x]] : [];
-          g.make(r);
+          const r = stall(g2, left), x = g2.b[to(r)], lost2 = x ? [[to(r), x]] : [];
+          g2.make(r);
           lastM = r;
           busy2 = false;
           play(x ? "capture" : "wood");
@@ -5790,7 +5997,7 @@
         }, 760);
         return;
       }
-      if (!isT) g.turn = 1;
+      if (!isT) g2.turn = 1;
       if (!isT || !tour.length) {
         busy2 = true;
         tm = window.setTimeout(() => {
@@ -5817,6 +6024,923 @@
       if (alive) void narrate(id, st.t);
     }, 350);
   }
+
+  // src/ui/city.ts
+  var TW = 112;
+  var atlas = null;
+  var sheets = /* @__PURE__ */ new Map();
+  var grass = null;
+  var picture = (u) => new Promise((a, b) => {
+    const i = new Image();
+    i.onload = () => a(i);
+    i.onerror = () => b(new Error(u));
+    i.src = u;
+  });
+  async function art(r) {
+    const again2 = async (f) => {
+      for (let t = 0; ; t++) try {
+        return await f();
+      } catch (e) {
+        if (t > 2) throw e;
+        await new Promise((x) => setTimeout(x, 600 * (t + 1)));
+      }
+    };
+    atlas ??= await again2(() => fetch("city/atlas.json").then((x) => {
+      if (!x.ok) throw new Error("atlas");
+      return x.json();
+    }));
+    grass ??= await again2(() => picture("city/grass.webp"));
+    for (const k of ["c", r]) if (!sheets.has(k)) sheets.set(k, await again2(() => Promise.all(Array.from({ length: atlas.pages[k] }, (_, i) => picture(`city/${k}${i}.webp`)))));
+  }
+  var look = (id) => id === "palace" ? "palace" + ((S2.city?.lv ?? 1) > 5 ? 3 : (S2.city?.lv ?? 1) > 2 ? 2 : 1) : id;
+  function part(id, r, realm) {
+    const q = look(id), n2 = atlas?.n[q], l = n2 ?? atlas?.c[q], im = sheets.get(n2 ? realm : "c");
+    if (!l || !im) return null;
+    const c = l[r];
+    return { im: im[c[0]], c };
+  }
+  function icons(root, realm) {
+    for (const cv of $$("canvas[data-i]", root)) {
+      const p = part(cv.dataset.i, 0, realm);
+      if (!p) continue;
+      const d = Math.min(2, devicePixelRatio || 1), W = cv.width = Math.round((cv.clientWidth || 84) * d), H = cv.height = Math.round((cv.clientHeight || 72) * d);
+      const [, x, y, w2, h] = p.c, k = Math.min(W / w2, H / h, 1.25 * d * 0.8);
+      cv.getContext("2d").drawImage(p.im, x, y, w2, h, (W - w2 * k) / 2, (H - h * k) / 2, w2 * k, h * k);
+    }
+  }
+  var home = () => S2.city?.realm ?? "shu";
+  var num = (n2) => n2.toLocaleString();
+  var hash = (a, b) => {
+    const s = Math.sin(a * 127.1 + b * 311.7) * 43758.5453;
+    return s - Math.floor(s);
+  };
+  nav.city = () => {
+    hush();
+    music(false);
+    S2.city ? void enter() : found();
+  };
+  function found() {
+    let r = "shu";
+    const body = () => `<main><p class="note">내 도성을 세웁니다. 대국에서 이겨 번 엽전으로 건물을 사고, 마음대로 꾸미며 키워 보세요.</p><h3>나라</h3><div class="seg">${["wei", "shu", "wu"].map((k) => `<button data-a="r:${k}" aria-pressed="${k === r}"><b>${REALMS[k].name}</b><small>${{ wei: "푸른 기와", shu: "초록 기와", wu: "붉은 기와" }[k]}</small></button>`).join("")}</div><h3>도성 이름</h3><input id="cn" class="inp" maxlength="8" value="${esc(name)}" autocomplete="off" aria-label="도성 이름"><button class="big red" data-a="ok"><span>도성 세우기</span></button></main>`;
+    let name = "풍운성";
+    const draw = () => {
+      const el = screen("page", head("도성", "나의 나라") + body(), { back: nav.title, r: (k) => {
+        name = $("#cn").value;
+        r = k;
+        draw();
+      }, ok: () => {
+        S2.city = newCity($("#cn").value.trim() || "풍운성", r);
+        save();
+        play("unlock");
+        void enter();
+      } }, { back: nav.title });
+      void el;
+    };
+    draw();
+  }
+  var cam = null;
+  async function enter() {
+    const c = S2.city, got2 = collect();
+    let dead2 = false;
+    const el = screen("city", `${head(`<span id="ct"></span>`, '<span id="cs"></span>')}<div class="view"><canvas aria-label="도성"></canvas><div class="load">도성을 펼치는 중</div><div class="pick" hidden></div></div><footer class="acts"></footer>`, acts(), { back: () => out(), leave: () => {
+      dead2 = true;
+      cancelAnimationFrame(raf);
+      clearInterval(tick);
+      ro.disconnect();
+      if (view) cam = { x: view.x, y: view.y, z: view.z / dpr };
+    } });
+    const cv = $("canvas", el), x2 = cv.getContext("2d", { alpha: false }), pk = $(".pick", el), bar = $("footer", el);
+    let raf = 0, dpr = 1, W = 1, H = 1, edit = false, sel = -1, dirty = true, cat2 = "make", wait2 = 0;
+    let view = { x: 0, y: 0, z: 1 };
+    const past = [];
+    let lay = null;
+    const out = () => {
+      if (sel >= 0) return choose(-1);
+      if (edit) {
+        edit = false;
+        foot();
+        dirty = true;
+        return;
+      }
+      nav.title();
+    };
+    function acts() {
+      return { back: () => out(), edit: () => {
+        edit = true;
+        foot();
+        dirty = true;
+      }, done: () => {
+        edit = false;
+        choose(-1);
+        foot();
+        save();
+      }, goods: () => shelf(), grow: () => growth(), set: () => naming(), undo, rot: () => turn(), size: () => fit(), more: () => more(), keep: () => store(false), sell: () => void store(true), x: () => choose(-1), zoom: (a) => {
+        view.z *= a === "1" ? 1.25 : 0.8;
+        clamp();
+        dirty = true;
+      } };
+    }
+    const title = () => {
+      $("#ct", el).textContent = c.name;
+      $("#cs", el).innerHTML = `${STEPS[c.lv - 1][0]} · 엽전 <b>${num(S2.coins)}</b> · 시간당 +${rate(c)}`;
+    };
+    const B = (a, t, d, dis = false, cls = "") => `<button data-a="${a}" class="${cls}" ${dis ? "disabled" : ""}><svg viewBox="0 0 24 24"><path d="${d}"/></svg>${t}</button>`;
+    function foot() {
+      bar.innerHTML = edit ? B("undo", "되돌리기", "M9 7 4 12l5 5M4 12h10a6 6 0 0 1 0 12", !past.length) + B("goods", "물품 놓기", "M12 5v14M5 12h14") + B("zoom:0", "멀리", "M5 12h14") + B("zoom:1", "가까이", "M12 5v14M5 12h14") + '<button data-a="done" class="put">마침</button>' : B("grow", "성장", "M4 20h16M6 20v-6m4 6V9m4 11v-8m4 8V4") + B("goods", "물품", "M4 8h16v12H4zM4 8l3-4h10l3 4M10 12h4") + B("set", "이름·나라", "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3") + '<button data-a="edit" class="put">꾸미기</button>';
+      el.classList.toggle("ed", edit);
+    }
+    function card() {
+      if (sel < 0) {
+        pk.hidden = true;
+        return;
+      }
+      const p = c.put[sel], g2 = good(p[0]), pal = g2.id === "palace";
+      pk.hidden = false;
+      const info = [g2.inc ? `시간당 엽전 ${g2.inc}` : pal ? `시간당 엽전 ${palaceInc(c)}` : "", g2.pros ? `번영 ${g2.pros}` : ""].filter(Boolean).join(" · ");
+      pk.innerHTML = `<p><b>${g2.name}</b><small>${edit ? "끌어서 옮길 수 있습니다" : g2.note}${info ? ` · ${info}` : ""}</small></p>${edit ? `<div class="tools">${B("rot", "돌리기", "M19 12a7 7 0 1 1-2.500-5.400M19 3v4h-4")}${B("size", ["작게", "보통", "크게"][p[4]], "M4 14v6h6M20 10V4h-6M4 20l7-7M20 4l-7 7", !g2.fit)}${B("more", "하나 더", "M12 5v14M5 12h14", pal)}${B("keep", "넣어 두기", "M12 4v11m-4-4 4 4 4-4M4 20h16", pal)}${B("sell", "되팔기", "M12 4a8 8 0 1 0 .01 0M9.500 9.500h5v5h-5z", pal)}</div>` : ""}`;
+    }
+    function choose(i) {
+      sel = i;
+      card();
+      dirty = true;
+    }
+    const mark = (back3 = 0) => {
+      past.push({ put: c.put.map((p) => p.slice()), bag: { ...c.bag }, back: back3 });
+      if (past.length > 30) past.shift();
+    };
+    function changed() {
+      title();
+      foot();
+      card();
+      order();
+      dirty = true;
+      clearTimeout(wait2);
+      wait2 = window.setTimeout(save, 300);
+    }
+    function undo() {
+      const q = past.pop();
+      if (!q) return;
+      if (S2.coins + q.back < 0) {
+        toast("이미 쓴 엽전이라 되돌릴 수 없습니다.");
+        foot();
+        return;
+      }
+      collect();
+      S2.coins += q.back;
+      c.put = q.put;
+      c.bag = q.bag;
+      sel = -1;
+      changed();
+    }
+    function turn() {
+      const p = c.put[sel], r = (p[3] + 1) % 4;
+      let a = p[1], b = p[2];
+      const [w2, d] = dim(p[0], p[3]);
+      if (w2 !== d) {
+        a += w2 - d >> 1;
+        b += d - w2 >> 1;
+      }
+      const tries = [[a, b], [p[1], p[2]]];
+      for (let q = -2; q <= 2; q++) for (let z2 = -2; z2 <= 2; z2++) tries.push([a + q, b + z2]);
+      const o = tries.find(([q, z2]) => free(c, p[0], q, z2, r, sel));
+      if (!o) {
+        play("error");
+        return toast("돌릴 자리가 모자랍니다. 넓은 곳으로 옮겨 보세요.");
+      }
+      mark();
+      p[1] = o[0];
+      p[2] = o[1];
+      p[3] = r;
+      play("wood");
+      changed();
+    }
+    function fit() {
+      mark();
+      c.put[sel][4] = (c.put[sel][4] + 1) % 3;
+      changed();
+    }
+    async function store(sell) {
+      const p = c.put[sel], g2 = good(p[0]), v = g2.cost >> 1;
+      if (sell && !await ask2(`${g2.name} 되팔기`, `산값의 절반인 엽전 ${num(v)}개를 돌려받습니다.`, "되팔기", "취소")) return;
+      collect();
+      mark(sell ? -v : 0);
+      c.put.splice(c.put.indexOf(p), 1);
+      if (sell) S2.coins += v;
+      else c.bag[g2.id] = (c.bag[g2.id] ?? 0) + 1;
+      sel = -1;
+      play(sell ? "capture" : "wood");
+      changed();
+      if (!sell) toast(`${g2.name}: 아이템 칸에 넣어 두었습니다.`, 1500);
+    }
+    let way = [1, 0];
+    function more() {
+      const p = c.put[sel], [w2, d] = dim(p[0], p[3]);
+      const t = [way, [way[1], way[0]], [-way[1], -way[0]], [-way[0], -way[1]]].map(([a, b]) => [p[1] + a * w2, p[2] + b * d, a, b]).find((q) => free(c, p[0], q[0], q[1], p[3]));
+      if (t) way = [t[2], t[3]];
+      void lay1(p[0], p[3], p[4], t ? [t[0], t[1]] : void 0);
+    }
+    async function lay1(id, r = 0, k = 1, at2) {
+      const g2 = good(id), has = (c.bag[id] ?? 0) > 0;
+      if (c.lv < g2.lv) {
+        play("error");
+        return toast(`${STEPS[g2.lv - 1][0]}이 되면 살 수 있습니다.`);
+      }
+      if (c.put.length >= LIMIT) return toast("놓을 수 있는 물품이 가득 찼습니다.");
+      const o = at2 ?? spot(c, id, r, Math.round(mid()[0]), Math.round(mid()[1]));
+      if (!o) {
+        play("error");
+        return toast("빈 자리가 없습니다. 물품을 옮기거나 도성을 넓혀 보세요.");
+      }
+      if (!has) {
+        if (g2.max && count(c, id) >= g2.max) {
+          play("error");
+          return toast(`${g2.name}: ${g2.max}개까지 둘 수 있습니다.`);
+        }
+        if (S2.coins < g2.cost) {
+          play("error");
+          return toast(`엽전이 ${num(g2.cost - S2.coins)}개 모자랍니다.`);
+        }
+        if (g2.cost >= 500 && !await ask2(`${g2.name} 구입`, `엽전 ${num(g2.cost)}개를 씁니다.`, "구입", "취소")) return;
+      }
+      collect();
+      mark(has ? 0 : g2.cost);
+      if (has) {
+        if (!--c.bag[id]) delete c.bag[id];
+      } else S2.coins -= g2.cost;
+      c.put.push([id, o[0], o[1], r, k]);
+      lay?.close();
+      lay = null;
+      edit = true;
+      sel = c.put.length - 1;
+      play(has ? "wood" : "unlock");
+      changed();
+      seen(o[0], o[1]);
+    }
+    function shelf() {
+      const list2 = () => GOODS.filter((g2) => g2.cat === cat2);
+      const html = () => `<nav class="tabs">${CATS.map(([k, t]) => `<button data-a="cat:${k}" aria-pressed="${k === cat2}">${t}</button>`).join("")}</nav><div class="shelf">${list2().map((g2) => goodCard(g2, c)).join("")}</div>`;
+      lay = sheet(html(), { cat: (k) => {
+        cat2 = k;
+        re();
+      }, it: (id) => void lay1(id) }, { cls: "low drawer" });
+      const re = () => {
+        const b = $(".box", lay.el);
+        b.innerHTML = html();
+        icons(b, c.realm);
+      };
+      icons(lay.el, c.realm);
+    }
+    function growth() {
+      const n2 = STEPS[c.lv], p = pros(c);
+      const q = sheet(`<h2>${STEPS[c.lv - 1][0]}</h2><dl><dt>번영</dt><dd>${num(p)}</dd><dt>수입</dt><dd>시간당 엽전 ${rate(c)}개 (자리를 비워도 ${HOURS}시간치까지 쌓입니다)</dd><dt>땅</dt><dd>가로세로 ${STEPS[c.lv - 1][1]}칸</dd></dl>${n2 ? `<h3>다음 단계: ${n2[0]}</h3><span class="meter"><i style="width:${Math.min(100, p / n2[2] * 100)}%"></i></span><p>번영 ${num(Math.min(p, n2[2]))}/${num(n2[2])} · 필요한 엽전 ${num(n2[3])}개</p><p class="intro">땅이 가로세로 ${n2[1]}칸으로 넓어지고, 궁궐 수입과 새 물품이 늘어납니다${c.lv + 1 === 3 || c.lv + 1 === 6 ? ". 궁궐도 더 크고 높아집니다" : ""}.</p><button class="big red" data-a="up" ${p < n2[2] || S2.coins < n2[3] ? "disabled" : ""}><span>${n2[0]}${n2[0] === "고을" ? "로" : "으로"} 키우기</span></button>${p < n2[2] ? '<p class="goal">건물과 나무, 장식을 놓으면 번영이 오릅니다.</p>' : S2.coins < n2[3] ? '<p class="goal">대국에서 이겨 엽전을 모아 보세요.</p>' : ""}` : '<p class="intro">가장 큰 도성이 되었습니다. 이제 마음껏 꾸며 보세요.</p>'}<button class="sm" data-a="close">닫기</button>`, {
+        up: () => {
+          const m = STEPS[c.lv];
+          if (!m || pros(c) < m[2] || S2.coins < m[3]) return;
+          collect();
+          S2.coins -= m[3];
+          c.lv++;
+          past.length = 0;
+          save();
+          q.close();
+          play("win");
+          wild();
+          changed();
+          clamp();
+          toast(`${c.name}: ${m[0]}이 되었습니다.`, 3e3);
+        }
+      });
+    }
+    function naming() {
+      let r = c.realm;
+      const q = sheet(`<h2>도성 이름과 나라</h2><input id="cn" class="inp" maxlength="8" value="${esc(c.name)}" autocomplete="off" aria-label="도성 이름"><div class="seg">${["wei", "shu", "wu"].map((k) => `<button data-a="r:${k}" aria-pressed="${k === r}">${REALMS[k].name}</button>`).join("")}</div><p class="goal">나라를 바꾸면 지붕과 깃발 빛깔이 바뀝니다.</p><div class="row"><button class="sm" data-a="close">취소</button><button class="sm red" data-a="ok">저장</button></div>`, {
+        r: (k, b) => {
+          r = k;
+          $$(".seg button", q.el).forEach((z2) => z2.setAttribute("aria-pressed", String(z2 === b)));
+        },
+        ok: async () => {
+          const v = $("#cn", q.el).value.trim();
+          q.close();
+          try {
+            await art(r);
+          } catch {
+            return toast("그림을 받지 못했습니다. 연결을 확인해 주세요.");
+          }
+          if (v) c.name = v;
+          c.realm = r;
+          save();
+          if (!dead2) changed();
+        }
+      });
+    }
+    const sx = (a, b) => (a - b) * TW / 2, sy = (a, b) => (a + b) * TW / 4;
+    const cellAt = (px, py) => {
+      const X = (px * dpr - W / 2) / view.z + view.x, Y = (py * dpr - H / 2) / view.z + view.y;
+      return [X / TW + Y * 2 / TW, Y * 2 / TW - X / TW];
+    };
+    const mid = () => {
+      const h = half(c), [a, b] = cellAt(W / 2 / dpr, H / 2 / dpr);
+      return [Math.max(-h, Math.min(h - 1, a)), Math.max(-h, Math.min(h - 1, b))];
+    };
+    function clamp() {
+      const h = half(c) * TW;
+      view.z = Math.max(Math.min(W / (h * 2.5), H / (h * 1.5)), Math.min(1.5 * dpr, view.z));
+      view.x = Math.max(-h, Math.min(h, view.x));
+      view.y = Math.max(-h / 2 - 60, Math.min(h / 2, view.y));
+    }
+    function seen(a, b) {
+      const X = (sx(a, b) - view.x) * view.z, Y = (sy(a, b) - view.y) * view.z;
+      if (Math.abs(X) > W * 0.38 || Y > H * 0.2 || Y < -H * 0.36) {
+        view.x = sx(a, b);
+        view.y = sy(a, b) + H * 0.1 / view.z;
+        clamp();
+      }
+    }
+    let back2 = [], front = [], woods = [];
+    function wild() {
+      woods = [];
+      const h = half(c), L = ["pine", "pine", "bamboo", "rock", "willow", "maple"];
+      for (let a = -h - 7; a < h + 7; a++) for (let b = -h - 7; b < h + 7; b++) {
+        if (a >= -h - 1 && a <= h && b >= -h - 1 && b <= h) continue;
+        const q = hash(a, b);
+        if (q < 0.24) woods.push({ id: L[(q * 250 | 0) % 6], r: (q * 97 | 0) % 4, k: 1 + (q * 53 | 0) % 2, x: a, y: b, w: 1, d: 1, i: -1 });
+      }
+    }
+    function order() {
+      const all = c.put.map((p, i) => {
+        const [w2, d] = dim(p[0], p[3]);
+        return { id: p[0], r: p[3], k: p[4], x: p[1], y: p[2], w: w2, d, i };
+      });
+      const flat = (o) => !!good(o.id).flat;
+      back2 = all.filter(flat).sort((a, b) => a.x + a.y - b.x - b.y);
+      const l = [...all.filter((o) => !flat(o)), ...woods].sort((a, b) => a.x + a.y + (a.w + a.d) / 2 - b.x - b.y - (b.w + b.d) / 2);
+      const big = l.filter((o) => o.w + o.d > 2), done = /* @__PURE__ */ new Set(), res = [];
+      const before = (a, b) => (a.x + a.w <= b.x || a.y + a.d <= b.y) && !(b.x + b.w <= a.x || b.y + b.d <= a.y);
+      const put = (o) => {
+        if (done.has(o)) return;
+        done.add(o);
+        for (const q of o.w + o.d > 2 ? l : big) if (q !== o && !done.has(q) && before(q, o)) put(q);
+        res.push(o);
+      };
+      l.forEach(put);
+      front = res;
+    }
+    const men = [];
+    const DIR2 = [[0, 1], [-1, 0], [0, -1], [1, 0]];
+    const open = (a, b) => {
+      const h = half(c);
+      return a >= -h && b >= -h && a < h && b < h && c.put.every((p) => {
+        const [w2, d] = dim(p[0], p[3]);
+        return !(a >= p[1] && a < p[1] + w2 && b >= p[2] && b < p[2] + d) || ["road", "dirt", "flower", "bridge"].includes(p[0]);
+      });
+    };
+    const isRoad = (a, b) => c.put.some((p) => p[1] === a && p[2] === b && (p[0] === "road" || p[0] === "dirt" || p[0] === "bridge"));
+    function people(dt) {
+      const want2 = document.body.classList.contains("low") ? 0 : Math.min(16, 2 + (pros(c) / 18 | 0));
+      while (men.length > want2) men.pop();
+      if (men.length < want2) {
+        const h = half(c);
+        for (let t = 0; t < 12; t++) {
+          const a = Math.floor(Math.random() * h * 2 - h), b = Math.floor(Math.random() * h * 2 - h);
+          if (open(a, b)) {
+            men.push({ id: "man" + men.length % 5, x: a, y: b, tx: a, ty: b, r: 0, t: 0 });
+            break;
+          }
+        }
+      }
+      for (const m of men) {
+        if (m.t > 0) {
+          m.t -= dt;
+          continue;
+        }
+        const dx = m.tx - m.x, dy = m.ty - m.y, L = Math.abs(dx) + Math.abs(dy), v = dt * 0.55;
+        if (L > v) {
+          m.x += Math.sign(dx) * Math.min(v, Math.abs(dx));
+          m.y += Math.sign(dy) * Math.min(v, Math.abs(dy));
+          continue;
+        }
+        m.x = m.tx;
+        m.y = m.ty;
+        if (Math.random() < 0.12) {
+          m.t = 1 + Math.random() * 3;
+          continue;
+        }
+        const o = DIR2.map((q2, r) => ({ r, a: m.x + q2[0], b: m.y + q2[1] })).filter((q2) => open(q2.a, q2.b));
+        if (!o.length) {
+          if (!open(m.x, m.y)) men.splice(men.indexOf(m), 1);
+          m.t = 2;
+          continue;
+        }
+        const rd = o.filter((q2) => isRoad(q2.a, q2.b)), ah = (rd.length ? rd : o).filter((q2) => q2.r === m.r), q = ah.length && Math.random() < 0.7 ? ah[0] : (rd.length && Math.random() < 0.85 ? rd : o)[Math.random() * (rd.length && Math.random() < 0.85 ? rd : o).length | 0] ?? o[0];
+        m.r = q.r;
+        m.tx = q.a;
+        m.ty = q.b;
+      }
+    }
+    const pops = [];
+    let pat = null, drag = null;
+    let only = null;
+    const still = document.createElement("canvas"), sc = still.getContext("2d", { alpha: false });
+    let fresh2 = false, was = [];
+    const touch = (a, b, w2, h) => only.some((q) => a < q[0] + q[2] && b < q[1] + q[3] && a + w2 > q[0] && b + h > q[1]);
+    function box(id, r, k, x, y, w2, d, lift = 0) {
+      const p = part(id, r, c.realm);
+      if (!p) return null;
+      const q = [0.8, 1, 1.25][k] ?? 1, [, , , cw, ch, ax, ay] = p.c, z2 = view.z;
+      return [(sx(x + w2 / 2, y + d / 2) - ax * q - view.x) * z2 + W / 2, (sy(x + w2 / 2, y + d / 2) - ay * q - lift - view.y) * z2 + H / 2, cw * q * z2, ch * q * z2];
+    }
+    function spr(id, r, k, x, y, w2, d, lift = 0) {
+      const p = part(id, r, c.realm);
+      if (!p) return;
+      const q = [0.8, 1, 1.25][k] ?? 1, [, a, b, cw, ch, ax, ay] = p.c, X = sx(x + w2 / 2, y + d / 2) - ax * q, Y = sy(x + w2 / 2, y + d / 2) - ay * q - lift, z2 = view.z, px = (X - view.x) * z2 + W / 2, py = (Y - view.y) * z2 + H / 2;
+      if (px > W || py > H || px + cw * q * z2 < 0 || py + ch * q * z2 < 0 || only && !touch(px, py, cw * q * z2, ch * q * z2)) return;
+      x2.drawImage(p.im, a, b, cw, ch, px, py, cw * q * z2, ch * q * z2);
+    }
+    const quad = (x, y, w2, d) => {
+      x2.beginPath();
+      [[x, y], [x + w2, y], [x + w2, y + d], [x, y + d]].forEach(([a, b], i) => {
+        const X = (sx(a, b) - view.x) * view.z + W / 2, Y = (sy(a, b) - view.y) * view.z + H / 2;
+        i ? x2.lineTo(X, Y) : x2.moveTo(X, Y);
+      });
+      x2.closePath();
+    };
+    function ground() {
+      const h = half(c), z2 = view.z;
+      pat ??= x2.createPattern(grass, "repeat");
+      pat.setTransform(new DOMMatrix([z2 * 0.8, 0, 0, z2 * 0.8, W / 2 - view.x * z2, H / 2 - view.y * z2]));
+      x2.fillStyle = pat;
+      x2.fillRect(0, 0, W, H);
+      quad(-h, -h, h * 2, h * 2);
+      x2.rect(0, 0, W, H);
+      x2.fillStyle = "rgba(38,62,44,.34)";
+      x2.fill("evenodd");
+      quad(-h, -h, h * 2, h * 2);
+      x2.strokeStyle = "#f0dca0";
+      x2.lineWidth = Math.max(1.5, 3 * z2);
+      x2.setLineDash([14 * z2, 8 * z2]);
+      x2.stroke();
+      x2.setLineDash([]);
+      for (const o of back2) if (!(drag && o.i === drag.i)) spr(o.id, o.r, 1, o.x, o.y, o.w, o.d);
+      if (edit) {
+        x2.strokeStyle = "rgba(255,255,240,.34)";
+        x2.lineWidth = 1;
+        x2.beginPath();
+        for (let i = -h; i <= h; i++) for (const [a, b, q, w2] of [[i, -h, i, h], [-h, i, h, i]]) {
+          x2.moveTo((sx(a, b) - view.x) * z2 + W / 2, (sy(a, b) - view.y) * z2 + H / 2);
+          x2.lineTo((sx(q, w2) - view.x) * z2 + W / 2, (sy(q, w2) - view.y) * z2 + H / 2);
+        }
+        x2.stroke();
+      }
+      if (sel >= 0 && c.put[sel]) {
+        const p = c.put[sel], [w2, d] = dim(p[0], p[3]), a = drag?.i === sel ? drag.x : p[1], b = drag?.i === sel ? drag.y : p[2], ok = drag?.i !== sel || drag.ok;
+        quad(a, b, w2, d);
+        x2.fillStyle = ok ? "rgba(255,224,130,.45)" : "rgba(216,53,31,.5)";
+        x2.fill();
+        x2.strokeStyle = ok ? "#fff0b8" : "#ff7a5c";
+        x2.lineWidth = 2 * dpr;
+        x2.stroke();
+      }
+    }
+    function paint(walk = true) {
+      const z2 = view.z;
+      if (!only) ground();
+      const ms = (walk ? men : []).slice().sort((a, b) => a.x + a.y - b.x - b.y), slot = ms.map((m) => {
+        let at2 = 0;
+        for (let i = 0; i < front.length; i++) {
+          const o = front[i];
+          if (o.x + o.w <= m.x + 0.5 || o.y + o.d <= m.y + 0.5) {
+            if (!(m.x + 0.5 <= o.x || m.y + 0.5 <= o.y)) at2 = i + 1;
+          }
+        }
+        return at2;
+      });
+      const man = (i) => {
+        const m = ms[i], go = m.t <= 0 && (m.tx !== m.x || m.ty !== m.y);
+        spr(m.id, m.r, 1, m.x, m.y, 1, 1, go ? Math.abs(Math.sin(clock * 9 + i)) * 2.5 : 0);
+      };
+      for (let i = 0; i <= front.length; i++) {
+        for (let j = 0; j < ms.length; j++) if (slot[j] === i) man(j);
+        const o = front[i];
+        if (o && !(drag && o.i === drag.i)) spr(o.id, o.r, o.k, o.x, o.y, o.w, o.d);
+      }
+      if (drag) {
+        const p = c.put[drag.i], [w2, d] = dim(p[0], p[3]);
+        x2.globalAlpha = 0.85;
+        spr(p[0], p[3], p[4], drag.x, drag.y, w2, d, 8);
+        x2.globalAlpha = 1;
+      }
+      if (!walk) return;
+      x2.textAlign = "center";
+      for (const q of pops) {
+        x2.globalAlpha = Math.min(1, q.t);
+        x2.font = `${15 * dpr}px Bold, serif`;
+        const X = (q.x - view.x) * z2 + W / 2, Y = (q.y - view.y) * z2 + H / 2 - (2.2 - q.t) * 26 * dpr;
+        x2.lineWidth = 4 * dpr;
+        x2.strokeStyle = "#3a1d0b";
+        x2.strokeText(q.s, X, Y);
+        x2.fillStyle = "#ffe08a";
+        x2.fillText(q.s, X, Y);
+      }
+      x2.globalAlpha = 1;
+    }
+    function patch() {
+      if (!fresh2) {
+        paint(false);
+        still.width = W;
+        still.height = H;
+        sc.drawImage(cv, 0, 0);
+        fresh2 = true;
+        was = [[0, 0, W, H]];
+      }
+      const now2 = [];
+      men.forEach((m) => {
+        const q = box(m.id, m.r, 1, m.x, m.y, 1, 1, 3);
+        if (q && q[0] < W && q[1] < H && q[0] + q[2] > 0 && q[1] + q[3] > 0) now2.push([Math.floor(q[0]) - 3, Math.floor(q[1]) - 3, Math.ceil(q[2]) + 7, Math.ceil(q[3]) + 7 + Math.ceil(5 * view.z)]);
+      });
+      for (const q of pops) {
+        const X = (q.x - view.x) * view.z + W / 2, Y = (q.y - view.y) * view.z + H / 2 - (2.2 - q.t) * 26 * dpr;
+        now2.push([Math.floor(X - 60 * dpr), Math.floor(Y - 20 * dpr), 120 * dpr | 0, 30 * dpr | 0]);
+      }
+      only = [...was, ...now2];
+      if (only.length) {
+        x2.save();
+        x2.beginPath();
+        for (const q of only) x2.rect(...q);
+        x2.clip();
+        x2.drawImage(still, 0, 0);
+        paint();
+        x2.restore();
+      }
+      only = null;
+      was = now2;
+    }
+    let prev = 0, clock = 0;
+    const loop = (t) => {
+      if (dead2) return;
+      raf = requestAnimationFrame(loop);
+      const dt = Math.min(0.1, (t - prev) / 1e3);
+      if (!dirty && dt < 0.03) return;
+      prev = t;
+      clock += dt;
+      const calm = document.body.classList.contains("low");
+      if (!drag) people(dt);
+      for (const q of pops) q.t -= dt;
+      while (pops[0]?.t <= 0) pops.shift();
+      if (dirty || drag) {
+        paint();
+        fresh2 = false;
+        if (run && dt < 0.1) {
+          lag = lag * 0.85 + dt * 0.15;
+          if (lag > 0.042 && cap > 1) {
+            cap = cap > 1.5 ? 1.5 : 1;
+            lag = 0.02;
+            size();
+          }
+        }
+        run = true;
+        dirty = false;
+      } else {
+        run = false;
+        if (men.length && !calm || pops.length || was.length || !fresh2) patch();
+      }
+    };
+    let run = false, lag = 0.02, cap = 2;
+    const shine = (n2) => {
+      const l = c.put.filter((p2) => good(p2[0]).inc), p = l[Math.random() * l.length | 0] ?? c.put[0], [w2, d] = dim(p[0], p[3]);
+      pops.push({ x: sx(p[1] + w2 / 2, p[2] + d / 2), y: sy(p[1] + w2 / 2, p[2] + d / 2) - 90, t: 2.2, s: `+${n2}` });
+    };
+    const tick = window.setInterval(() => {
+      if (document.hidden) return;
+      const n2 = collect();
+      if (n2) {
+        title();
+        shine(n2);
+      }
+    }, 5e3);
+    const size = () => {
+      const r = cv.parentElement.getBoundingClientRect();
+      const old = dpr;
+      dpr = Math.min(document.body.classList.contains("low") ? 1.25 : cap, devicePixelRatio || 1);
+      view.z *= dpr / old;
+      W = cv.width = Math.max(1, Math.round(r.width * dpr));
+      H = cv.height = Math.max(1, Math.round(r.height * dpr));
+      clamp();
+      dirty = true;
+      fresh2 = false;
+    };
+    const ro = new ResizeObserver(size);
+    const pt = /* @__PURE__ */ new Map();
+    let moved = 0, pinch = 0, hold2 = null;
+    const probe = document.createElement("canvas");
+    probe.width = probe.height = 1;
+    const px1 = probe.getContext("2d", { willReadFrequently: true });
+    const at = (e) => {
+      const r = cv.getBoundingClientRect();
+      return [e.clientX - r.left, e.clientY - r.top];
+    };
+    function hit(x, y) {
+      const X = (x * dpr - W / 2) / view.z + view.x, Y = (y * dpr - H / 2) / view.z + view.y;
+      const test = (o) => {
+        const p = o.i >= 0 && part(o.id, o.r, c.realm);
+        if (!p) return false;
+        const q = good(o.id).flat ? 1 : [0.8, 1, 1.25][o.k] ?? 1, [, a2, b2, w2, h, ax, ay] = p.c, u = (X - sx(o.x + o.w / 2, o.y + o.d / 2)) / q + ax, v = (Y - sy(o.x + o.w / 2, o.y + o.d / 2)) / q + ay;
+        if (u < 0 || v < 0 || u >= w2 || v >= h) return false;
+        px1.clearRect(0, 0, 1, 1);
+        px1.drawImage(p.im, a2 + u, b2 + v, 1, 1, 0, 0, 1, 1);
+        return px1.getImageData(0, 0, 1, 1).data[3] > 150;
+      };
+      for (let i = front.length - 1; i >= 0; i--) if (test(front[i])) return front[i].i;
+      for (let i = back2.length - 1; i >= 0; i--) if (test(back2[i])) return back2[i].i;
+      const [a, b] = cellAt(x, y).map(Math.floor);
+      return c.put.findIndex((p) => {
+        const [w2, d] = dim(p[0], p[3]);
+        return a >= p[1] && a < p[1] + w2 && b >= p[2] && b < p[2] + d;
+      });
+    }
+    cv.onpointerdown = (e) => {
+      if (!atlas) return;
+      cv.setPointerCapture(e.pointerId);
+      const p = at(e);
+      pt.set(e.pointerId, p);
+      moved = pt.size > 1 ? 99 : 0;
+      pinch = 0;
+      hold2 = p;
+      if (pt.size === 1 && edit && sel >= 0 && hit(...p) === sel) {
+        const q = c.put[sel], [a, b] = cellAt(...p);
+        drag = { i: sel, ox: a - q[1], oy: b - q[2], x: q[1], y: q[2], ok: true };
+      } else drag = null;
+    };
+    cv.onpointermove = (e) => {
+      const o = pt.get(e.pointerId);
+      if (!o) return;
+      const p = at(e);
+      moved += Math.abs(p[0] - o[0]) + Math.abs(p[1] - o[1]);
+      pt.set(e.pointerId, p);
+      if (pt.size === 2) {
+        const [a, b] = [...pt.values()], L = Math.hypot(a[0] - b[0], a[1] - b[1]), m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        if (pinch) {
+          zoomAt(m, L / pinch);
+          view.x -= (p[0] - o[0]) / 2 * dpr / view.z;
+          view.y -= (p[1] - o[1]) / 2 * dpr / view.z;
+          clamp();
+        }
+        pinch = L;
+        drag = null;
+        dirty = true;
+        return;
+      }
+      if (moved < 7) return;
+      if (drag) {
+        const q = c.put[drag.i], [a, b] = cellAt(...p), nx = Math.round(a - drag.ox), ny = Math.round(b - drag.oy);
+        if (nx !== drag.x || ny !== drag.y) {
+          drag.x = nx;
+          drag.y = ny;
+          drag.ok = free(c, q[0], nx, ny, q[3], drag.i);
+        }
+      } else {
+        view.x -= (p[0] - o[0]) * dpr / view.z;
+        view.y -= (p[1] - o[1]) * dpr / view.z;
+        clamp();
+      }
+      dirty = true;
+    };
+    cv.onpointerup = cv.onpointercancel = (e) => {
+      if (!pt.delete(e.pointerId)) return;
+      pinch = 0;
+      const d = drag;
+      drag = null;
+      dirty = true;
+      if (d && moved >= 7) {
+        const q = c.put[d.i];
+        if (d.x === q[1] && d.y === q[2]) return;
+        if (!d.ok) {
+          play("error");
+          toast("그 자리에는 놓을 수 없습니다.", 1200);
+          return;
+        }
+        mark();
+        q[1] = d.x;
+        q[2] = d.y;
+        play("wood");
+        changed();
+        return;
+      }
+      if (e.type === "pointerup" && moved < 7 && hold2) {
+        const i = hit(...hold2);
+        play("select");
+        choose(i === sel ? -1 : i);
+      }
+    };
+    function zoomAt(m, f) {
+      const a = cellAt(...m);
+      view.z *= f;
+      clamp();
+      const b = cellAt(...m);
+      view.x += sx(a[0] - b[0], a[1] - b[1]);
+      view.y += sy(a[0] - b[0], a[1] - b[1]);
+      clamp();
+      dirty = true;
+    }
+    cv.onwheel = (e) => {
+      e.preventDefault();
+      const r = cv.getBoundingClientRect();
+      zoomAt([e.clientX - r.left, e.clientY - r.top], e.deltaY < 0 ? 1.12 : 1 / 1.12);
+    };
+    title();
+    foot();
+    try {
+      await art(c.realm);
+    } catch {
+      if (!dead2) {
+        $(".load", el).textContent = "그림을 받지 못했습니다. 연결을 확인하고 다시 들어와 주세요.";
+      }
+      return;
+    }
+    if (dead2) return;
+    $(".load", el).remove();
+    size();
+    view = cam ? { x: cam.x, y: cam.y, z: cam.z * dpr } : { x: 0, y: -20, z: Math.max(W / (half(c) * TW * 2.05), 0.42 * dpr) };
+    clamp();
+    wild();
+    order();
+    ro.observe(cv.parentElement);
+    raf = requestAnimationFrame(loop);
+    if (got2) {
+      toast(`그동안 엽전 ${num(got2)}개가 들어왔습니다.`);
+      shine(got2);
+    }
+    window.__city = { c, cell: (a, b) => [((sx(a, b) - view.x) * view.z + W / 2) / dpr, ((sy(a, b) - view.y) * view.z + H / 2) / dpr] };
+  }
+  function goodCard(g2, c, a = "it") {
+    const has = c?.bag[g2.id] ?? 0, lock = (c?.lv ?? 1) < g2.lv, n2 = c ? count(c, g2.id) : 0, full = !has && g2.max && n2 >= g2.max;
+    return `<button data-a="${a}:${g2.id}" class="${lock || full ? "lock" : ""}"><canvas data-i="${g2.id}"></canvas><b>${g2.name}</b><small>${[g2.inc ? `시간당 +${g2.inc}` : "", g2.pros ? `번영 ${g2.pros}` : ""].filter(Boolean).join(" · ") || g2.note}</small><em>${lock ? `${STEPS[g2.lv - 1][0]}부터` : has ? `보관 ${has}개` : full ? `${g2.max}개 모두 둠` : `엽전 ${num(g2.cost)}`}</em></button>`;
+  }
+
+  // src/ui/shop.ts
+  var num2 = (n2) => n2.toLocaleString();
+  var sub = () => `엽전 <b>${num2(S2.coins)}</b>`;
+  var TABS = [...Object.entries(SHOP).map(([k, v]) => [k, v.name]), ["t", "디자인세트"], ["c", "도성"]];
+  var tabs = (l, on2, a = "tab") => `<nav class="tabs roll">${l.map(([k, t]) => `<button data-a="${a}:${k}" aria-pressed="${k === on2}">${t}</button>`).join("")}</nav>`;
+  var keepTab = (el) => $(".tabs [aria-pressed=true]", el)?.scrollIntoView({ inline: "center", block: "nearest" });
+  function preview(pv, skin) {
+    trial.on = skin;
+    const d = document.createElement("div");
+    d.className = "host";
+    pv.append(d);
+    const bd = new BoardView(d, defaultSetup("baduk", 9)), c = new Uint8Array(81);
+    [[20, 1], [24, 2], [40, 1], [56, 2], [60, 1], [30, 2], [31, 1], [39, 2], [49, 2], [48, 1]].forEach(([p, v]) => {
+      c[p] = v;
+    });
+    bd.show({ cells: c, last: 48, turn: 1 });
+    return bd;
+  }
+  var all4 = (id) => ({ b: id, s: id, g: id, i: id });
+  var using = (id) => ["b", "s", "g", "i"].every((k) => S2.equip[k] === id);
+  async function buy(name, cost) {
+    if (S2.coins < cost) {
+      play("error");
+      toast(`엽전이 ${num2(cost - S2.coins)}개 모자랍니다.`);
+      return false;
+    }
+    if (cost && !await ask2(`${name} 구입`, `엽전 ${num2(cost)}개를 씁니다.`, "구입", "취소")) return false;
+    S2.coins -= cost;
+    play("unlock");
+    return true;
+  }
+  var tab = "b";
+  var pick2 = "ts1";
+  var cat = "make";
+  nav.shop = (t) => {
+    if (t) tab = t;
+    collect();
+    let bd = null;
+    const leave2 = () => {
+      bd?.destroy();
+      trial.on = null;
+    };
+    const acts = { back: nav.title, tab: (k) => {
+      tab = k;
+      nav.shop();
+    } };
+    if (tab === "t") {
+      const x = setOf(pick2), own = S2.owned.includes(x.id), on2 = using(x.id);
+      const grp = ["wei", "shu", "wu", "all"].map((r) => `<h3>${r === "all" ? "천하" : REALMS[r].name}</h3><div class="sets">${SETS.filter((z2) => z2.realm === r).map(swatch).join("")}</div>`).join("");
+      const el2 = screen("page shop", `${head("상점", sub())}${tabs(TABS, tab)}<main><div class="pv ${x.id}"><div class="bgm"></div><span class="seal">${x.seal}</span></div><div class="buy"><div><b>${x.name}</b><small>${x.note} · 판, 돌과 기물, 배경, 인장</small></div><button class="sm red" data-a="get" ${on2 ? "disabled" : ""}>${on2 ? "사용 중" : own ? "사용하기" : `엽전 ${num2(x.cost)}`}</button></div>${grp}</main>`, {
+        ...acts,
+        see: (id) => {
+          pick2 = id;
+          const y = $("main", el2).scrollTop;
+          nav.shop();
+          $("main").scrollTop = Math.min(y, 0);
+        },
+        get: async () => {
+          if (!S2.owned.includes(x.id)) {
+            if (!await buy(x.name, x.cost)) return;
+            S2.owned.push(x.id);
+          }
+          Object.assign(S2.equip, all4(x.id));
+          save();
+          nav.shop();
+          toast(`${x.name}: 대국에 적용했습니다.`, 1600);
+        }
+      }, { back: nav.title, leave: leave2 });
+      bd = preview($(".pv", el2), all4(x.id));
+      keepTab(el2);
+      return;
+    }
+    if (tab === "c") {
+      const c = S2.city, el2 = screen("page shop", `${head("상점", sub())}${tabs(TABS, tab)}<main><p class="note">${c ? `산 물품은 아이템 칸에 들어갑니다. 도성에서 놓고 꾸며 보세요.` : "도성을 먼저 세우면 물품을 살 수 있습니다."}</p><button class="sm" data-a="city">${c ? "내 도성으로 가기" : "도성 세우기"}</button><div class="seg six">${CATS.map(([k, t2]) => `<button data-a="cat:${k}" aria-pressed="${k === cat}">${t2}</button>`).join("")}</div><div class="shelf">${GOODS.filter((g2) => g2.cat === cat).map((g2) => goodCard(g2, c)).join("")}</div></main>`, {
+        ...acts,
+        city: nav.city,
+        cat: (k) => {
+          cat = k;
+          const y = $("main", el2).scrollTop;
+          nav.shop();
+          $("main").scrollTop = y;
+        },
+        it: async (id) => {
+          const g2 = good(id);
+          if (!c) return nav.city();
+          if (c.lv < g2.lv) {
+            play("error");
+            return toast(`도성이 ${STEPS[g2.lv - 1][0]}이 되면 살 수 있습니다.`);
+          }
+          if (g2.max && count(c, id) >= g2.max) {
+            play("error");
+            return toast(`${g2.name}: ${g2.max}개까지 가질 수 있습니다.`);
+          }
+          const y = $("main", el2).scrollTop;
+          if (!await buy(g2.name, g2.cost)) return;
+          c.bag[id] = (c.bag[id] ?? 0) + 1;
+          save();
+          nav.shop();
+          $("main").scrollTop = y;
+          toast(`${g2.name}: 아이템 칸에 넣었습니다.`, 1500);
+        }
+      }, { back: nav.title, leave: leave2 });
+      keepTab(el2);
+      void art(home()).then(() => el2.isConnected && icons(el2, home())).catch(() => toast("그림을 받지 못했습니다. 연결을 확인해 주세요."));
+      return;
+    }
+    const el = screen("page shop", `${head("상점", sub())}${tabs(TABS, tab)}<main><div class="pv"></div><div class="goods">${SHOP[tab].items.map((x) => {
+      const own = S2.owned.includes(x.id) || x.stars && starSum() >= x.stars, on2 = S2.equip[tab] === x.id;
+      return `<button data-a="it:${x.id}" aria-pressed="${on2}"><b>${x.name}</b><small>${x.note}</small><em>${on2 ? "사용 중" : own ? "사용하기" : x.stars ? `별 ${starSum()}/${x.stars}` : `엽전 ${num2(x.cost)}`}</em></button>`;
+    }).join("")}</div></main>`, {
+      ...acts,
+      it: async (id) => {
+        const x = SHOP[tab].items.find((z2) => z2.id === id);
+        if (x.stars) {
+          if (starSum() < x.stars) {
+            play("error");
+            return toast(`별 ${x.stars}개를 모으면 열립니다.`);
+          }
+        } else if (!S2.owned.includes(id)) {
+          if (!await buy(x.name, x.cost)) return;
+          S2.owned.push(id);
+        }
+        S2.equip[tab] = id;
+        save();
+        nav.shop();
+      }
+    }, { back: nav.title, leave: leave2 });
+    const pv = $(".pv", el);
+    if (tab === "b" || tab === "s") bd = preview(pv, null);
+    else if (tab === "g") pv.innerHTML = `<div class="scene ${S2.equip.g}"><div class="bgm"></div></div>`;
+    else pv.innerHTML = `<span class="seal xxl">${sealOf(S2.equip.i)}</span>`;
+    keepTab(el);
+  };
+  var swatch = (z2) => `<button data-a="see:${z2.id}" aria-pressed="${z2.id === pick2}"><span class="sw" style="--l:${z2.wood[0]};--d:${z2.wood[1]};--k:${z2.wood[2]}"><i style="background:radial-gradient(circle at 34% 28%,${z2.stone[0]},${z2.stone[1]} 70%);--r:${z2.ring}"></i><i style="background:radial-gradient(circle at 34% 28%,${z2.stone[2]},${z2.stone[3]});--r:${z2.ring}"></i><b class="seal">${z2.seal}</b></span><b>${z2.name}</b><em>${using(z2.id) ? "사용 중" : S2.owned.includes(z2.id) ? "보유" : `엽전 ${num2(z2.cost)}`}</em></button>`;
+  var part2 = "city";
+  nav.items = () => {
+    collect();
+    const c = S2.city;
+    const acts = { back: nav.title, tab: (k) => {
+      part2 = k;
+      nav.items();
+    }, shop: (t) => nav.shop(t) }, L = [["city", "도성 물품"], ["skin", "대국 꾸미기"]];
+    if (part2 === "city") {
+      const l = c ? GOODS.filter((g2) => count(c, g2.id)) : [];
+      const bag = l.filter((g2) => c.bag[g2.id]), put = l.filter((g2) => count(c, g2.id) > (c.bag[g2.id] ?? 0));
+      const row = (g2, n2, t) => `<button data-a="it:${g2.id}"><canvas data-i="${g2.id}"></canvas><b>${g2.name}</b><small>${[g2.inc ? `시간당 +${g2.inc}` : "", g2.pros ? `번영 ${g2.pros}` : ""].filter(Boolean).join(" · ") || g2.note}</small><em>${t} ${n2}개</em></button>`;
+      const el = screen("page shop", `${head("아이템", sub())}${tabs(L, part2)}<main>${!c ? '<p class="note">아직 도성이 없습니다. 도성을 세우면 첫 물품을 드립니다.</p>' : `<p class="note">${c.name}에서 시간당 엽전 ${rate(c)}개가 저절로 들어옵니다.</p><h3>보관 중</h3>${bag.length ? `<div class="shelf">${bag.map((g2) => row(g2, c.bag[g2.id], "보관")).join("")}</div>` : '<p class="note">보관 중인 물품이 없습니다. 상점에서 사거나 도성에서 넣어 둘 수 있습니다.</p>'}<h3>도성에 놓은 것</h3><div class="shelf">${put.map((g2) => row(g2, count(c, g2.id) - (c.bag[g2.id] ?? 0), "놓음")).join("")}</div>`}</main><footer class="go"><button class="sm" data-a="shop:c">물품 사기</button><button class="sm red" data-a="city">${c ? "도성에서 놓기" : "도성 세우기"}</button></footer>`, { ...acts, city: nav.city, it: (id) => toast(`${good(id).name}: ${good(id).note}`, 1800) }, { back: nav.title });
+      void art(home()).then(() => el.isConnected && icons(el, home())).catch(() => {
+      });
+      return;
+    }
+    const names = { b: "판", s: "돌·기물", g: "배경", i: "인장" };
+    const own = SETS.filter((z2) => S2.owned.includes(z2.id));
+    screen("page shop", `${head("아이템", sub())}${tabs(L, part2)}<main>${own.length ? `<h3>디자인세트</h3><div class="goods">${own.map((z2) => `<button data-a="set:${z2.id}" aria-pressed="${using(z2.id)}"><b>${z2.name}</b><small>${z2.note}</small><em>${using(z2.id) ? "사용 중" : "한 번에 적용"}</em></button>`).join("")}</div>` : ""}${Object.entries(SHOP).map(([k, v]) => `<h3>${names[k]}</h3><div class="chips">${[...v.items.filter((x) => S2.owned.includes(x.id) || x.stars && starSum() >= x.stars), ...own.map((z2) => ({ id: z2.id, name: k === "i" ? z2.seal : z2.name }))].map((x) => `<button data-a="use:${k}:${x.id}" aria-pressed="${S2.equip[k] === x.id}">${x.name}</button>`).join("")}</div>`).join("")}<p class="note">디자인세트의 판, 돌, 배경, 인장은 따로따로 섞어 쓸 수 있습니다.</p></main><footer class="go"><button class="sm" data-a="shop:t">상점으로</button></footer>`, { ...acts, set: (id) => {
+      Object.assign(S2.equip, all4(id));
+      save();
+      nav.items();
+    }, use: (a) => {
+      const [k, id] = a.split(":");
+      S2.equip[k] = id;
+      save();
+      const y = $("main").scrollTop;
+      nav.items();
+      $("main").scrollTop = y;
+    } }, { back: nav.title });
+  };
 
   // src/ui/main.ts
   var FILES = [["img/title.webp", 394], ["img/mode.webp", 317], ["img/map.webp", 576], ["img/learn.webp", 60], ["img/btn-teal.webp", 15], ["img/btn-red.webp", 19], ["font/title.woff2", 104], ["font/body.woff2", 84], ["font/bold.woff2", 72], ["font/han.woff2", 48], ["worker.js", 60], ...SOUNDS.map((n2) => [`audio/${n2}.mp3`, n2 === "theme" ? 229 : 13])];
@@ -5953,7 +7077,7 @@
     if (note) toast(note, 5e3);
     void cloud();
     void (async () => {
-      for (const r of ["wei", "shu", "wu", "lb", "lo", "lj"]) await pack(r);
+      for (const r of ["wei", "shu", "wu", "lb", "lo", "lj", "mb", "mo", "mj"]) await pack(r);
     })();
     if (!window.claude) watch();
   }

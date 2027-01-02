@@ -1,7 +1,7 @@
 // 자료를 기기에 저장해 인터넷 없이도 실행한다. 파일을 고치면 V 를, 음성을 고치면 VC 도 올린다.
-const V = 'pungunrok-10.5.0', VC = 'pungunrok-voice-1';
+const V = 'pungunrok-10.6.0', VC = 'pungunrok-voice-1';
 const F = ['./', 'index.html', 'style.css', 'app.js', 'worker.js', 'manifest.json', 'img/title.webp', 'img/mode.webp', 'img/map.webp', 'img/learn.webp', 'img/btn-teal.webp', 'img/btn-red.webp', 'img/icon-192.png', 'font/title.woff2', 'font/body.woff2', 'font/bold.woff2', 'font/han.woff2', ...['stone', 'white', 'wood', 'capture', 'check', 'select', 'error', 'march', 'unlock', 'win', 'lose', 'theme'].map(n => `audio/${n}.mp3`)];
-const G = ['voice/index-2.json', ...['wei', 'shu', 'wu', 'lb', 'lo', 'lj', 'mb', 'mo', 'mj'].map(n => `voice/${n}.mp3`)];
+const G = ['voice/index-2.json', ...['wei', 'shu', 'wu', 'lb', 'lo', 'lj', 'mb', 'mo', 'mj'].map(n => `voice/${n}.mp3`), 'city/atlas.json', 'city/grass.webp', ...['c0', 'wei0', 'wei1', 'shu0', 'shu1', 'wu0', 'wu1'].map(n => `city/${n}.webp`)];
 const replied = new Set();
 self.addEventListener('install', e => e.waitUntil(caches.open(V).then(c => c.addAll(F.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('activate', e => e.waitUntil((async () => {
