@@ -100,6 +100,6 @@ export async function places(L, mats, step) {
   /* ---------- 이정표 ---------- */
   for (const [x, z, ry, t] of [[-41, 4, PI / 2, '해변 ←'], [5, -41, 0, '산길 ↑'], [41, 6, -PI / 2, '놀이공원 →'], [6, 42, PI, '꽃밭 공원 ↓']]) { sign(t, x, 8, z, ry, 1.9, .5, { back: 0 }); at(x, z, ry, b => { b.beam('wood', [0, 0, -.05], [0, 2.3, -.05], .06, '#a97c55'); b.box('wood', 2, .56, .06, '#a97c55', 0, 2, -.05); }, 6); }
   for (const b of cells.values()) G.add(b.build());
-  const ok = (x, z, p = 0) => keep.every(([a, b, q]) => (x - a) ** 2 + (z - b) ** 2 > (q + p) ** 2) && !(x > 183 && z > -118 && z < 34) && !(x > 300 && z > -128 && z < 198) && !(x > 180 && z > 10 && z < 60) && !(x > 103 && x < 165 && z > -46 && z < 32) && !(x > 59 && x < 114 && z > 25 && z < 61);
+  const ok = (x, z, p = 0) => keep.every(([a, b, q]) => (x - a) ** 2 + (z - b) ** 2 > (q + p) ** 2) && !(x > 183 && z > -118 && z < 34) && !(x > 300 && z > -128 && z < 198) && !(x > 180 && z > 10 && z < 60) && !(x > 103 && x < 165 && z > -46 && z < 32) && !(x > 59 && x < 114 && z > 25 && z < 61) && !(x > 125 && x < 159 && z > 27 && z < 51);
   return { G, cafe, lots, seats, spots, ok, flora, anim, keep: room, sign, lamps };
 }
